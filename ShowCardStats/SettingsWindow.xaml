@@ -1,0 +1,94 @@
+<Window x:Class="ShowCardStats.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Show Card Stats Options"
+        Width="360"
+        Height="390"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner">
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,14">
+            <DockPanel Margin="0,0,0,4">
+                <TextBlock Text="Auto close, seconds" FontWeight="SemiBold"/>
+                <TextBlock x:Name="AutoCloseValue" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
+            </DockPanel>
+            <Slider x:Name="AutoCloseSlider"
+                    Minimum="0"
+                    Maximum="60"
+                    TickFrequency="1"
+                    IsSnapToTickEnabled="True"
+                    LostMouseCapture="Slider_OnInteractionComplete"
+                    PreviewMouseLeftButtonUp="Slider_OnInteractionComplete"
+                    ValueChanged="AutoCloseSlider_OnValueChanged"/>
+        </StackPanel>
+
+        <StackPanel Grid.Row="1" Margin="0,0,0,14">
+            <DockPanel Margin="0,0,0,4">
+                <TextBlock Text="Opacity" FontWeight="SemiBold"/>
+                <TextBlock x:Name="OpacityValue" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
+            </DockPanel>
+            <Slider x:Name="OpacitySlider"
+                    Minimum="35"
+                    Maximum="100"
+                    TickFrequency="1"
+                    IsSnapToTickEnabled="True"
+                    LostMouseCapture="Slider_OnInteractionComplete"
+                    PreviewMouseLeftButtonUp="Slider_OnInteractionComplete"
+                    ValueChanged="OpacitySlider_OnValueChanged"/>
+        </StackPanel>
+
+        <StackPanel Grid.Row="2" Margin="0,0,0,14">
+            <DockPanel Margin="0,0,0,4">
+                <TextBlock Text="Background opacity" FontWeight="SemiBold"/>
+                <TextBlock x:Name="BackgroundOpacityValue" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
+            </DockPanel>
+            <Slider x:Name="BackgroundOpacitySlider"
+                    Minimum="0"
+                    Maximum="100"
+                    TickFrequency="1"
+                    IsSnapToTickEnabled="True"
+                    LostMouseCapture="Slider_OnInteractionComplete"
+                    PreviewMouseLeftButtonUp="Slider_OnInteractionComplete"
+                    ValueChanged="BackgroundOpacitySlider_OnValueChanged"/>
+        </StackPanel>
+
+        <StackPanel Grid.Row="3" Margin="0,0,0,14">
+            <DockPanel Margin="0,0,0,4">
+                <TextBlock Text="Overlay size" FontWeight="SemiBold"/>
+                <TextBlock x:Name="ScaleValue" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
+            </DockPanel>
+            <Slider x:Name="ScaleSlider"
+                    Minimum="70"
+                    Maximum="200"
+                    TickFrequency="5"
+                    IsSnapToTickEnabled="True"
+                    LostMouseCapture="Slider_OnInteractionComplete"
+                    PreviewMouseLeftButtonUp="Slider_OnInteractionComplete"
+                    ValueChanged="ScaleSlider_OnValueChanged"/>
+        </StackPanel>
+
+        <StackPanel Grid.Row="4" Margin="0,0,0,14" VerticalAlignment="Bottom">
+            <TextBlock x:Name="VersionValue"
+                       Foreground="#FF555555"
+                       Margin="0,0,0,6"/>
+            <TextBlock Text="Right-click the displayed card to close it manually."
+                       TextWrapping="Wrap"
+                       Foreground="#FF555555"/>
+        </StackPanel>
+
+        <Button Grid.Row="5"
+                Width="90"
+                HorizontalAlignment="Right"
+                Content="Close"
+                Click="CloseButton_OnClick"/>
+    </Grid>
+</Window>
