@@ -8,7 +8,7 @@ It is intended for the Windows version of HDT.
 
 ![ShowCardStats in game](images/screenshot_game.PNG)
 
-![ShowCardStats options](images/screenshot_option.jpg)
+![ShowCardStats options](images/screenshot_option_1.1.PNG)
 
 ## Features
 
@@ -21,19 +21,23 @@ It is intended for the Windows version of HDT.
 * Overlay opacity setting
 * Background opacity setting
 * Overlay size setting
-* Right-click the displayed card to close it manually
+* Configurable activation mouse button and modifier key
+* Optional compact mode without the card image
+* Right-click by default; use the selected activation shortcut on the displayed overlay to close it manually
 
 ## How to use
 
 Right-click a minion on the Battlegrounds board.
 
+The default activation shortcut is right-click. You can change it in the plugin settings.
+
 ShowCardStats will open a small overlay with:
 
-* the minion portrait
+* the minion portrait, unless compact mode is enabled
 * attack
 * health
 
-To close the overlay immediately, right-click the card shown inside the overlay.
+To close the overlay immediately, use the selected activation shortcut on the displayed overlay.
 
 ## Why portraits are used instead of full card images
 
@@ -69,6 +73,10 @@ Available settings:
 * Overlay opacity
 * Background opacity
 * Overlay size
+* Activation mouse button
+* Activation modifier key
+* Hide card image
+* Reset overlay position
 
 You can move the overlay by dragging it.
 

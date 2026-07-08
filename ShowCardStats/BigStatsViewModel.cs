@@ -19,6 +19,8 @@ namespace ShowCardStats
 		private double _scale = 1.0;
 		private double _backgroundOpacity = 0.9;
 		private int _imageRequestId;
+		private bool _showCardImage = true;
+		private Hearthstone_Deck_Tracker.Hearthstone.Card? _currentCard;
 
 		public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -71,6 +73,23 @@ namespace ShowCardStats
 			}
 		}
 
+		public bool ShowCardImage
+		{
+			get => _showCardImage;
+			set
+			{
+				if(!SetField(ref _showCardImage, value))
+					return;
+				OnPropertyChanged(nameof(CardImageVisibility));
+				if(_showCardImage)
+					SetCardImage(_currentCard);
+				else
+					ClearCardImage();
+			}
+		}
+
+		public Visibility CardImageVisibility => ShowCardImage ? Visibility.Visible : Visibility.Collapsed;
+
 		public Brush BackgroundBrush
 		{
 			get
@@ -89,12 +108,23 @@ namespace ShowCardStats
 			}
 		}
 
-		public void Update(ResolvedStats stats, bool useThousandsSeparators)
+		public void Update(ResolvedStats stats, bool useThousandsSeparators, bool showCardImage)
 		{
 			CardName = stats.Card?.LocalizedName ?? stats.Card?.Name ?? stats.CardId ?? "Unknown";
-			SetCardImage(stats.Card);
+			_currentCard = stats.Card;
+			ShowCardImage = showCardImage;
+			if(ShowCardImage)
+				SetCardImage(stats.Card);
+			else
+				ClearCardImage();
 			Attack = StatsFormatter.Format(stats.Attack, useThousandsSeparators);
 			Health = StatsFormatter.Format(stats.Health, useThousandsSeparators);
+		}
+
+		private void ClearCardImage()
+		{
+			Interlocked.Increment(ref _imageRequestId);
+			CardImage = null;
 		}
 
 		private void SetCardImage(Hearthstone_Deck_Tracker.Hearthstone.Card? card)

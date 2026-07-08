@@ -14,7 +14,14 @@ namespace ShowCardStats.Tests
 			AssertEqual("2147483647", StatsFormatter.Format(9999999999L, false), "plain max formatting");
 			AssertEqual("2,147,483,647", StatsFormatter.Format(9999999999L, true), "separator max formatting");
 			AssertEqual("0", StatsFormatter.Format(-50, false), "negative formatting");
-			Console.WriteLine("All StatsFormatter tests passed.");
+			AssertEqual(true, PluginSettings.IsValidActivationMouseButton("Right"), "right activation button is valid");
+			AssertEqual(false, PluginSettings.IsValidActivationMouseButton("Left"), "left activation button is not valid");
+			AssertEqual(true, PluginSettings.IsValidActivationModifierKey("Shift"), "shift activation modifier is valid");
+			var settings = new PluginSettings { ActivationMouseButton = "Left", ActivationModifierKey = "BadValue" };
+			settings.Normalize();
+			AssertEqual("Right", settings.ActivationMouseButton, "invalid activation button falls back to right");
+			AssertEqual("None", settings.ActivationModifierKey, "invalid activation modifier falls back to none");
+			Console.WriteLine("All plugin logic tests passed.");
 			return 0;
 		}
 

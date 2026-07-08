@@ -7,7 +7,7 @@ namespace ShowCardStats
 {
 	public sealed class PluginSettings
 	{
-		private const int CurrentSettingsVersion = 1000;
+		private const int CurrentSettingsVersion = 1100;
 
 		public int SettingsVersion { get; set; }
 		public double Left { get; set; } = 120;
@@ -18,6 +18,9 @@ namespace ShowCardStats
 		public double Scale { get; set; } = 1.0;
 		public double AutoCloseSeconds { get; set; } = 5;
 		public bool UseThousandsSeparators { get; set; }
+		public string ActivationMouseButton { get; set; } = "Right";
+		public string ActivationModifierKey { get; set; } = "None";
+		public bool HideCardImage { get; set; }
 
 		public void Normalize()
 		{
@@ -31,6 +34,26 @@ namespace ShowCardStats
 				Scale = 1.0;
 			if(AutoCloseSeconds < 0 || AutoCloseSeconds > 60)
 				AutoCloseSeconds = 0;
+			if(!IsValidActivationMouseButton(ActivationMouseButton))
+				ActivationMouseButton = "Right";
+			if(!IsValidActivationModifierKey(ActivationModifierKey))
+				ActivationModifierKey = "None";
+		}
+
+		public static bool IsValidActivationMouseButton(string? value)
+		{
+			return string.Equals(value, "Right", StringComparison.OrdinalIgnoreCase)
+			       || string.Equals(value, "Middle", StringComparison.OrdinalIgnoreCase)
+			       || string.Equals(value, "XButton1", StringComparison.OrdinalIgnoreCase)
+			       || string.Equals(value, "XButton2", StringComparison.OrdinalIgnoreCase);
+		}
+
+		public static bool IsValidActivationModifierKey(string? value)
+		{
+			return string.Equals(value, "None", StringComparison.OrdinalIgnoreCase)
+			       || string.Equals(value, "Ctrl", StringComparison.OrdinalIgnoreCase)
+			       || string.Equals(value, "Shift", StringComparison.OrdinalIgnoreCase)
+			       || string.Equals(value, "Alt", StringComparison.OrdinalIgnoreCase);
 		}
 
 		public static PluginSettings Load()

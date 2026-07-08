@@ -3,6 +3,7 @@ using System.Collections;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using Hearthstone_Deck_Tracker;
 using Hearthstone_Deck_Tracker.API;
@@ -13,7 +14,9 @@ namespace ShowCardStats
 {
 	public sealed class Plugin : IPlugin
 	{
-		private const int VkRButton = 0x02;
+		private const int VkControl = 0x11;
+		private const int VkShift = 0x10;
+		private const int VkMenu = 0x12;
 		private readonly BattlegroundsEntityResolver _battlegroundsResolver = new BattlegroundsEntityResolver();
 		private readonly WarbandsStatsResolver _warbandsResolver = new WarbandsStatsResolver();
 		private PluginSettings _settings = new PluginSettings();
@@ -25,14 +28,14 @@ namespace ShowCardStats
 		private HoverState? _hoverState;
 		private bool _loaded;
 		private bool _eventsHooked;
-		private bool _rightButtonWasDown;
+		private bool _activationButtonWasDown;
 		private bool _hiddenBecauseHearthstoneInactive;
 
 		public string Name => "ShowCardStats";
-		public string Description => "Shows a movable Battlegrounds minion stats overlay on right click.";
+		public string Description => "Shows a movable Battlegrounds minion stats overlay with a configurable mouse shortcut.";
 		public string ButtonText => "Options";
 		public string Author => "Local";
-		public Version Version => new Version(1, 0);
+		public Version Version => new Version(1, 1);
 		public MenuItem MenuItem => _menuItem ??= BuildMenu();
 
 		public void OnLoad()
@@ -61,7 +64,7 @@ namespace ShowCardStats
 		{
 			_loaded = false;
 			_hoverState = null;
-			_rightButtonWasDown = false;
+			_activationButtonWasDown = false;
 			_hiddenBecauseHearthstoneInactive = false;
 			UnhookGameEvents();
 			InvokeOnUi(() =>
@@ -104,7 +107,7 @@ namespace ShowCardStats
 			{
 				if(IsOverlayBeingInteractedWith())
 				{
-					_rightButtonWasDown = false;
+					_activationButtonWasDown = false;
 					return;
 				}
 				HideOverlayForInactiveHearthstone(restoreOnReturn: true);
@@ -112,12 +115,12 @@ namespace ShowCardStats
 			}
 			RestoreOverlayAfterHearthstoneReturns();
 
-			var state = GetAsyncKeyState(VkRButton);
+			var state = GetAsyncKeyState(GetActivationVirtualKey());
 			var wasPressedSinceLastCall = (state & 0x0001) != 0;
 			var isDown = (state & 0x8000) != 0;
-			if((isDown || wasPressedSinceLastCall) && !_rightButtonWasDown)
+			if((isDown || wasPressedSinceLastCall) && !_activationButtonWasDown && IsActivationModifierDown())
 				SafeTryShowStatsFromRightClick();
-			_rightButtonWasDown = isDown;
+			_activationButtonWasDown = isDown;
 		}
 
 		private MenuItem BuildMenu()
@@ -163,7 +166,7 @@ namespace ShowCardStats
 		{
 			if(!_loaded)
 				return;
-			// Keep the last minion target briefly; HDT may fire mouse-off during tiny cursor movements before the right-click is processed.
+			// Keep the last minion target briefly; HDT may fire mouse-off during tiny cursor movements before the activation shortcut is processed.
 		}
 
 		private void TryShowStatsFromRightClick()
@@ -186,7 +189,7 @@ namespace ShowCardStats
 			}
 			catch(Exception ex)
 			{
-				Diagnostics.Warn("Right-click handling failed: " + ex.Message);
+				Diagnostics.Warn("Activation shortcut handling failed: " + ex.Message);
 			}
 		}
 
@@ -250,7 +253,7 @@ namespace ShowCardStats
 			{
 				EnsureWindow();
 				ApplySettingsToOverlay();
-				_viewModel!.Update(stats, _settings.UseThousandsSeparators);
+				_viewModel!.Update(stats, _settings.UseThousandsSeparators, !_settings.HideCardImage);
 				if(!_window!.IsVisible)
 					_window.Show();
 				RestartAutoCloseTimer();
@@ -261,7 +264,7 @@ namespace ShowCardStats
 		{
 			if(_window != null)
 				return;
-			_window = new BigStatsOverlayWindow(_viewModel!, _settings, HideOverlayByUser);
+			_window = new BigStatsOverlayWindow(_viewModel!, _settings, HideOverlayByUser, IsActivationMouseButton, IsActivationModifierDown);
 			ApplySettingsToOverlay();
 		}
 
@@ -310,7 +313,7 @@ namespace ShowCardStats
 					_settingsWindow.Activate();
 					return;
 				}
-				_settingsWindow = new SettingsWindow(_settings, ApplySettingsToOverlay);
+				_settingsWindow = new SettingsWindow(_settings, ApplySettingsToOverlay, ResetPosition);
 				var mainWindow = Application.Current.MainWindow;
 				if(mainWindow != null && mainWindow != _settingsWindow && mainWindow.IsLoaded && mainWindow.IsVisible)
 					_settingsWindow.Owner = mainWindow;
@@ -326,6 +329,7 @@ namespace ShowCardStats
 			{
 				_viewModel.FontSize = _settings.FontSize;
 				_viewModel.Scale = _settings.Scale;
+				_viewModel.ShowCardImage = !_settings.HideCardImage;
 			}
 			if(_window != null)
 				_window.Opacity = _settings.Opacity;
@@ -378,7 +382,7 @@ namespace ShowCardStats
 			InvokeOnUi(() =>
 			{
 				_hiddenBecauseHearthstoneInactive = false;
-				_rightButtonWasDown = true;
+			_activationButtonWasDown = true;
 				StopAutoCloseTimer();
 				if(_window == null)
 					return;
@@ -389,7 +393,7 @@ namespace ShowCardStats
 
 		private void HideOverlayForInactiveHearthstone(bool restoreOnReturn)
 		{
-			_rightButtonWasDown = false;
+			_activationButtonWasDown = false;
 			InvokeOnUi(() =>
 			{
 				if(_window?.IsVisible != true)
@@ -443,5 +447,43 @@ namespace ShowCardStats
 
 		[DllImport("user32.dll")]
 		private static extern short GetAsyncKeyState(int virtualKey);
+
+		private int GetActivationVirtualKey()
+		{
+			return _settings.ActivationMouseButton switch
+			{
+				"Middle" => 0x04,
+				"XButton1" => 0x05,
+				"XButton2" => 0x06,
+				_ => 0x02,
+			};
+		}
+
+		private bool IsActivationMouseButton(MouseButton button)
+		{
+			return _settings.ActivationMouseButton switch
+			{
+				"Middle" => button == MouseButton.Middle,
+				"XButton1" => button == MouseButton.XButton1,
+				"XButton2" => button == MouseButton.XButton2,
+				_ => button == MouseButton.Right,
+			};
+		}
+
+		private bool IsActivationModifierDown()
+		{
+			return _settings.ActivationModifierKey switch
+			{
+				"Ctrl" => IsKeyDown(VkControl),
+				"Shift" => IsKeyDown(VkShift),
+				"Alt" => IsKeyDown(VkMenu),
+				_ => true,
+			};
+		}
+
+		private static bool IsKeyDown(int virtualKey)
+		{
+			return (GetAsyncKeyState(virtualKey) & 0x8000) != 0;
+		}
 	}
 }

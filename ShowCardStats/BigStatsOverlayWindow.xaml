@@ -10,7 +10,7 @@
         Topmost="True"
         ShowInTaskbar="False"
         ShowActivated="False"
-        PreviewMouseRightButtonDown="Window_OnPreviewMouseRightButtonDown">
+        PreviewMouseDown="Window_OnPreviewMouseDown">
     <Border Background="{Binding BackgroundBrush}"
             BorderBrush="{Binding BorderBrush}"
             BorderThickness="1"
@@ -33,7 +33,8 @@
                     Margin="0,0,0,1"
                     Background="Transparent"
                     CornerRadius="4"
-                    ClipToBounds="True">
+                    ClipToBounds="True"
+                    Visibility="{Binding CardImageVisibility}">
                 <Image Source="{Binding CardImage}"
                        Stretch="Uniform"/>
             </Border>

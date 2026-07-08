@@ -8,14 +8,21 @@ namespace ShowCardStats
 	{
 		private readonly PluginSettings _settings;
 		private readonly Action _apply;
+		private readonly Action _resetPosition;
 		private bool _loading = true;
 		private bool _dirty;
 
-		public SettingsWindow(PluginSettings settings, Action apply)
+		public SettingsWindow(PluginSettings settings, Action apply, Action resetPosition)
 		{
 			_settings = settings;
 			_apply = apply;
+			_resetPosition = resetPosition;
 			InitializeComponent();
+			ActivationMouseButtonComboBox.ItemsSource = new[] { "Right", "Middle", "XButton1", "XButton2" };
+			ActivationModifierKeyComboBox.ItemsSource = new[] { "None", "Ctrl", "Shift", "Alt" };
+			ActivationMouseButtonComboBox.SelectedItem = settings.ActivationMouseButton;
+			ActivationModifierKeyComboBox.SelectedItem = settings.ActivationModifierKey;
+			HideCardImageCheckBox.IsChecked = settings.HideCardImage;
 			AutoCloseSlider.Value = settings.AutoCloseSeconds;
 			OpacitySlider.Value = settings.Opacity * 100;
 			BackgroundOpacitySlider.Value = settings.BackgroundOpacity * 100;
@@ -23,6 +30,26 @@ namespace ShowCardStats
 			VersionValue.Text = "Version " + GetDisplayVersion();
 			_loading = false;
 			UpdateLabels();
+		}
+
+		private void ActivationMouseButtonComboBox_OnSelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+		{
+			if(_loading)
+				return;
+			if(ActivationMouseButtonComboBox.SelectedItem is string value)
+				_settings.ActivationMouseButton = value;
+			ApplyChangedSettings();
+			SaveIfDirty();
+		}
+
+		private void ActivationModifierKeyComboBox_OnSelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+		{
+			if(_loading)
+				return;
+			if(ActivationModifierKeyComboBox.SelectedItem is string value)
+				_settings.ActivationModifierKey = value;
+			ApplyChangedSettings();
+			SaveIfDirty();
 		}
 
 		private void AutoCloseSlider_OnValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -57,9 +84,24 @@ namespace ShowCardStats
 			ApplyChangedSettings();
 		}
 
+		private void HideCardImageCheckBox_OnChanged(object sender, RoutedEventArgs e)
+		{
+			if(_loading)
+				return;
+			_settings.HideCardImage = HideCardImageCheckBox.IsChecked == true;
+			ApplyChangedSettings();
+			SaveIfDirty();
+		}
+
 		private void Slider_OnInteractionComplete(object sender, RoutedEventArgs e)
 		{
 			SaveIfDirty();
+		}
+
+		private void ResetPositionButton_OnClick(object sender, RoutedEventArgs e)
+		{
+			SaveIfDirty();
+			_resetPosition();
 		}
 
 		private void CloseButton_OnClick(object sender, RoutedEventArgs e)
@@ -101,6 +143,6 @@ namespace ShowCardStats
 		private static string GetDisplayVersion()
 			=> typeof(Plugin).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
 			   ?? typeof(Plugin).Assembly.GetName().Version?.ToString()
-			   ?? "1.0";
+			   ?? "1.1";
 	}
 }
