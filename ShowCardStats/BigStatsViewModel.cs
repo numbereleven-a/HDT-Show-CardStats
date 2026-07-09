@@ -136,6 +136,14 @@ namespace ShowCardStats
 				return;
 			}
 
+			var portrait = AssetDownloaders.cardPortraitDownloader?.TryGetAssetData(card);
+			if(portrait != null)
+			{
+				CardImage = FreezeIfPossible(portrait);
+				_ = LoadFullCardImageAsync(card, requestId);
+				return;
+			}
+
 			var fullImage = AssetDownloaders.cardImageDownloader?.TryGetAssetData(card);
 			if(fullImage != null)
 			{
@@ -143,9 +151,30 @@ namespace ShowCardStats
 				return;
 			}
 
-			CardImage = FreezeIfPossible(AssetDownloaders.cardPortraitDownloader?.TryGetAssetData(card)
-			                              ?? AssetDownloaders.cardPortraitDownloader?.PlaceholderAsset);
-			_ = LoadFullCardImageAsync(card, requestId);
+			CardImage = FreezeIfPossible(AssetDownloaders.cardPortraitDownloader?.PlaceholderAsset);
+			_ = LoadPortraitThenFullCardImageAsync(card, requestId);
+		}
+
+		private async Task LoadPortraitThenFullCardImageAsync(Hearthstone_Deck_Tracker.Hearthstone.Card card, int requestId)
+		{
+			var portrait = AssetDownloaders.cardPortraitDownloader == null
+				? null
+				: await AssetDownloaders.cardPortraitDownloader.GetAssetData(card);
+			if(requestId != _imageRequestId)
+				return;
+			if(portrait == null)
+			{
+				await LoadFullCardImageAsync(card, requestId);
+				return;
+			}
+			var frozenPortrait = FreezeIfPossible(portrait);
+
+			Application.Current.Dispatcher.Invoke(() =>
+			{
+				if(requestId == _imageRequestId)
+					CardImage = frozenPortrait;
+			});
+			await LoadFullCardImageAsync(card, requestId);
 		}
 
 		private async Task LoadFullCardImageAsync(Hearthstone_Deck_Tracker.Hearthstone.Card card, int requestId)

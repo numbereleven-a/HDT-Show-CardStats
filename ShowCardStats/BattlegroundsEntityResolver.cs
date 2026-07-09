@@ -33,20 +33,15 @@ namespace ShowCardStats
 				return false;
 			}
 
-			var board = GetBoard(hoverState.Side).ToList();
-			if(board.Count == 0)
-				return false;
-
-			var candidates = board
-				.Where(x => string.Equals(x.CardId, hoverState.CardId, StringComparison.OrdinalIgnoreCase))
-				.ToList();
-			if(candidates.Count == 0)
+			if(!TryGetCursorBoardEntity(out var side, out var entity)
+			   || entity == null
+			   || side != hoverState.Side
+			   || !string.Equals(entity.CardId, hoverState.CardId, StringComparison.OrdinalIgnoreCase))
 			{
-				Diagnostics.Debug("Hovered card was not found in current board entities.");
+				Diagnostics.Debug("Hovered card no longer matches the cursor board slot.");
 				return false;
 			}
 
-			var entity = ChooseCandidate(candidates, hoverState.Side);
 			return TryCreateStats(entity, out stats);
 		}
 
@@ -92,7 +87,10 @@ namespace ShowCardStats
 				if(entity == null)
 					return false;
 
-				if(!IsCurrentBoardEntity(entity))
+				if(!IsCurrentBoardEntity(entity)
+				   || !TryGetCursorBoardEntity(out _, out var cursorEntity)
+				   || cursorEntity == null
+				   || cursorEntity.Id != entity.Id)
 					return false;
 
 				return TryCreateStats(entity, out stats);
@@ -191,9 +189,6 @@ namespace ShowCardStats
 			   && (GetBoardSlots(BoardSide.Player).Any(x => ReferenceEquals(x, entity) || x.Id == entity.Id)
 			       || GetBoardSlots(BoardSide.Opponent).Any(x => ReferenceEquals(x, entity) || x.Id == entity.Id));
 
-		private static IEnumerable<Entity> GetBoard(BoardSide side)
-			=> GetBoardSlots(side).Where(x => x.IsMinion);
-
 		private static IEnumerable<Entity> GetBoardSlots(BoardSide side)
 		{
 			var player = side == BoardSide.Player ? Core.Game.Player : Core.Game.Opponent;
@@ -204,35 +199,19 @@ namespace ShowCardStats
 				.OrderBy(x => x.ZonePosition);
 		}
 
-		private static Entity ChooseCandidate(IReadOnlyList<Entity> candidates, BoardSide side)
+		private static bool TryGetCursorBoardEntity(out BoardSide side, out Entity? entity)
 		{
-			if(candidates.Count == 1)
-				return candidates[0];
+			entity = null;
+			if(!TryGetCursorBoardSide(out side, out var relativeX))
+				return false;
 
-			var approximateZonePosition = TryGetApproximateZonePosition(side);
-			if(approximateZonePosition.HasValue)
-			{
-				return candidates
-					.OrderBy(x => Math.Abs(x.ZonePosition - approximateZonePosition.Value))
-					.ThenBy(x => x.ZonePosition)
-					.First();
-			}
-
-			Diagnostics.Debug("Multiple matching minions found; using the leftmost matching entity.");
-			return candidates.OrderBy(x => x.ZonePosition).First();
-		}
-
-		private static int? TryGetApproximateZonePosition(BoardSide side)
-		{
-			if(!TryGetCursorBoardSide(out var detectedSide, out var relativeX) || detectedSide != side)
-				return null;
-
-			var count = GetBoard(side).Count();
-			var index = TryGetBoardIndex(relativeX, count);
+			var board = GetBoardSlots(side).ToList();
+			var index = TryGetBoardIndex(relativeX, board.Count);
 			if(index == null)
-				return null;
+				return false;
 
-			return GetBoard(side).ElementAtOrDefault(index.Value)?.ZonePosition;
+			entity = board.ElementAtOrDefault(index.Value);
+			return entity?.IsMinion == true;
 		}
 
 		private static bool TryGetCursorBoardSide(out BoardSide side, out double relativeX)

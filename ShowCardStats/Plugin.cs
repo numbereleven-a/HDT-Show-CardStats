@@ -35,7 +35,7 @@ namespace ShowCardStats
 		public string Description => "Shows a movable Battlegrounds minion stats overlay with a configurable mouse shortcut.";
 		public string ButtonText => "Options";
 		public string Author => "Local";
-		public Version Version => new Version(1, 1);
+		public Version Version => new Version(1, 2);
 		public MenuItem MenuItem => _menuItem ??= BuildMenu();
 
 		public void OnLoad()

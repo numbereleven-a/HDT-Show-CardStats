@@ -7,7 +7,7 @@ namespace ShowCardStats
 {
 	public sealed class PluginSettings
 	{
-		private const int CurrentSettingsVersion = 1100;
+		private const int CurrentSettingsVersion = 1200;
 
 		public int SettingsVersion { get; set; }
 		public double Left { get; set; } = 120;
@@ -24,20 +24,29 @@ namespace ShowCardStats
 
 		public void Normalize()
 		{
-			if(Opacity < 0.35 || Opacity > 1.0)
+			if(!IsFinite(Left))
+				Left = 120;
+			if(!IsFinite(Top))
+				Top = 120;
+			if(!IsFinite(Opacity) || Opacity < 0.35 || Opacity > 1.0)
 				Opacity = 0.94;
-			if(BackgroundOpacity < 0.0 || BackgroundOpacity > 1.0)
+			if(!IsFinite(BackgroundOpacity) || BackgroundOpacity < 0.0 || BackgroundOpacity > 1.0)
 				BackgroundOpacity = 0.9;
-			if(FontSize < 18 || FontSize > 72)
+			if(!IsFinite(FontSize) || FontSize < 18 || FontSize > 72)
 				FontSize = 30;
-			if(Scale < 0.7 || Scale > 2.0)
+			if(!IsFinite(Scale) || Scale < 0.7 || Scale > 2.0)
 				Scale = 1.0;
-			if(AutoCloseSeconds < 0 || AutoCloseSeconds > 60)
+			if(!IsFinite(AutoCloseSeconds) || AutoCloseSeconds < 0 || AutoCloseSeconds > 60)
 				AutoCloseSeconds = 0;
 			if(!IsValidActivationMouseButton(ActivationMouseButton))
 				ActivationMouseButton = "Right";
 			if(!IsValidActivationModifierKey(ActivationModifierKey))
 				ActivationModifierKey = "None";
+		}
+
+		private static bool IsFinite(double value)
+		{
+			return !double.IsNaN(value) && !double.IsInfinity(value);
 		}
 
 		public static bool IsValidActivationMouseButton(string? value)

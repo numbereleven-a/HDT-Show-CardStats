@@ -21,6 +21,24 @@ namespace ShowCardStats.Tests
 			settings.Normalize();
 			AssertEqual("Right", settings.ActivationMouseButton, "invalid activation button falls back to right");
 			AssertEqual("None", settings.ActivationModifierKey, "invalid activation modifier falls back to none");
+			var invalidNumericSettings = new PluginSettings
+			{
+				Left = double.NaN,
+				Top = double.PositiveInfinity,
+				Opacity = double.NaN,
+				BackgroundOpacity = double.NegativeInfinity,
+				FontSize = double.NaN,
+				Scale = double.NaN,
+				AutoCloseSeconds = double.NaN,
+			};
+			invalidNumericSettings.Normalize();
+			AssertEqual(120d, invalidNumericSettings.Left, "invalid left position falls back");
+			AssertEqual(120d, invalidNumericSettings.Top, "invalid top position falls back");
+			AssertEqual(0.94d, invalidNumericSettings.Opacity, "invalid opacity falls back");
+			AssertEqual(0.9d, invalidNumericSettings.BackgroundOpacity, "invalid background opacity falls back");
+			AssertEqual(30d, invalidNumericSettings.FontSize, "invalid font size falls back");
+			AssertEqual(1d, invalidNumericSettings.Scale, "invalid scale falls back");
+			AssertEqual(0d, invalidNumericSettings.AutoCloseSeconds, "invalid auto close falls back");
 			Console.WriteLine("All plugin logic tests passed.");
 			return 0;
 		}
