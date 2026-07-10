@@ -21,6 +21,10 @@ namespace ShowCardStats.Tests
 			settings.Normalize();
 			AssertEqual("Right", settings.ActivationMouseButton, "invalid activation button falls back to right");
 			AssertEqual("None", settings.ActivationModifierKey, "invalid activation modifier falls back to none");
+			var lowercaseSettings = new PluginSettings { ActivationMouseButton = "middle", ActivationModifierKey = "ctrl" };
+			lowercaseSettings.Normalize();
+			AssertEqual("Middle", lowercaseSettings.ActivationMouseButton, "activation button casing is canonicalized");
+			AssertEqual("Ctrl", lowercaseSettings.ActivationModifierKey, "activation modifier casing is canonicalized");
 			var invalidNumericSettings = new PluginSettings
 			{
 				Left = double.NaN,

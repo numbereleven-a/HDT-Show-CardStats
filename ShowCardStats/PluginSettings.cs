@@ -7,7 +7,7 @@ namespace ShowCardStats
 {
 	public sealed class PluginSettings
 	{
-		private const int CurrentSettingsVersion = 1200;
+		private const int CurrentSettingsVersion = 1300;
 
 		public int SettingsVersion { get; set; }
 		public double Left { get; set; } = 120;
@@ -38,10 +38,8 @@ namespace ShowCardStats
 				Scale = 1.0;
 			if(!IsFinite(AutoCloseSeconds) || AutoCloseSeconds < 0 || AutoCloseSeconds > 60)
 				AutoCloseSeconds = 0;
-			if(!IsValidActivationMouseButton(ActivationMouseButton))
-				ActivationMouseButton = "Right";
-			if(!IsValidActivationModifierKey(ActivationModifierKey))
-				ActivationModifierKey = "None";
+			ActivationMouseButton = CanonicalizeActivationMouseButton(ActivationMouseButton);
+			ActivationModifierKey = CanonicalizeActivationModifierKey(ActivationModifierKey);
 		}
 
 		private static bool IsFinite(double value)
@@ -63,6 +61,28 @@ namespace ShowCardStats
 			       || string.Equals(value, "Ctrl", StringComparison.OrdinalIgnoreCase)
 			       || string.Equals(value, "Shift", StringComparison.OrdinalIgnoreCase)
 			       || string.Equals(value, "Alt", StringComparison.OrdinalIgnoreCase);
+		}
+
+		private static string CanonicalizeActivationMouseButton(string? value)
+		{
+			if(string.Equals(value, "Middle", StringComparison.OrdinalIgnoreCase))
+				return "Middle";
+			if(string.Equals(value, "XButton1", StringComparison.OrdinalIgnoreCase))
+				return "XButton1";
+			if(string.Equals(value, "XButton2", StringComparison.OrdinalIgnoreCase))
+				return "XButton2";
+			return "Right";
+		}
+
+		private static string CanonicalizeActivationModifierKey(string? value)
+		{
+			if(string.Equals(value, "Ctrl", StringComparison.OrdinalIgnoreCase))
+				return "Ctrl";
+			if(string.Equals(value, "Shift", StringComparison.OrdinalIgnoreCase))
+				return "Shift";
+			if(string.Equals(value, "Alt", StringComparison.OrdinalIgnoreCase))
+				return "Alt";
+			return "None";
 		}
 
 		public static PluginSettings Load()

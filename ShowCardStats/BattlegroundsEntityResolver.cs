@@ -13,36 +13,22 @@ using Hearthstone_Deck_Tracker.Utility;
 
 namespace ShowCardStats
 {
+	internal enum BoardSide
+	{
+		Player,
+		Opponent,
+	}
+
 	internal sealed class BattlegroundsEntityResolver
 	{
-		private static readonly TimeSpan HoverMaxAge = TimeSpan.FromSeconds(1);
-
-		public bool TryResolve(HoverState? hoverState, out ResolvedStats? stats)
+		public bool TryResolve(out ResolvedStats? stats)
 		{
 			stats = null;
 			var game = Core.Game;
 			if(game == null || !game.IsBattlegroundsMatch)
 				return false;
 
-			if(TryResolveByCursor(out stats))
-				return true;
-
-			if(hoverState == null || DateTime.UtcNow - hoverState.TimestampUtc > HoverMaxAge)
-			{
-				Diagnostics.Debug("No recent Battlegrounds minion hover state.");
-				return false;
-			}
-
-			if(!TryGetCursorBoardEntity(out var side, out var entity)
-			   || entity == null
-			   || side != hoverState.Side
-			   || !string.Equals(entity.CardId, hoverState.CardId, StringComparison.OrdinalIgnoreCase))
-			{
-				Diagnostics.Debug("Hovered card no longer matches the cursor board slot.");
-				return false;
-			}
-
-			return TryCreateStats(entity, out stats);
+			return TryResolveByCursor(out stats);
 		}
 
 		private static bool TryResolveByCursor(out ResolvedStats? stats)
@@ -51,25 +37,7 @@ namespace ShowCardStats
 			if(TryResolveByOverlayHitTest(out stats))
 				return true;
 
-			if(TryResolveByDelayedMouseOver(out stats))
-				return true;
-
-			if(!TryGetCursorBoardSide(out var side, out var relativeX))
-				return false;
-
-			var board = GetBoardSlots(side).ToList();
-			if(board.Count == 0)
-				return false;
-
-			var index = TryGetBoardIndex(relativeX, board.Count);
-			if(index == null)
-				return false;
-
-			var entity = board.ElementAtOrDefault(index.Value);
-			if(entity == null)
-				return false;
-
-			return TryCreateStats(entity, out stats);
+			return TryResolveByDelayedMouseOver(out stats);
 		}
 
 		private static bool TryResolveByDelayedMouseOver(out ResolvedStats? stats)
@@ -87,10 +55,7 @@ namespace ShowCardStats
 				if(entity == null)
 					return false;
 
-				if(!IsCurrentBoardEntity(entity)
-				   || !TryGetCursorBoardEntity(out _, out var cursorEntity)
-				   || cursorEntity == null
-				   || cursorEntity.Id != entity.Id)
+				if(!IsCurrentBoardEntity(entity))
 					return false;
 
 				return TryCreateStats(entity, out stats);
@@ -199,83 +164,5 @@ namespace ShowCardStats
 				.OrderBy(x => x.ZonePosition);
 		}
 
-		private static bool TryGetCursorBoardEntity(out BoardSide side, out Entity? entity)
-		{
-			entity = null;
-			if(!TryGetCursorBoardSide(out side, out var relativeX))
-				return false;
-
-			var board = GetBoardSlots(side).ToList();
-			var index = TryGetBoardIndex(relativeX, board.Count);
-			if(index == null)
-				return false;
-
-			entity = board.ElementAtOrDefault(index.Value);
-			return entity?.IsMinion == true;
-		}
-
-		private static bool TryGetCursorBoardSide(out BoardSide side, out double relativeX)
-		{
-			side = BoardSide.Player;
-			relativeX = 0;
-			var overlay = Core.Overlay;
-			if(overlay == null || overlay.ActualWidth <= 0 || overlay.ActualHeight <= 0)
-				return false;
-
-			var mouse = User32.GetMousePos();
-			Point point;
-			try
-			{
-				point = overlay.PointFromScreen(new Point(mouse.X, mouse.Y));
-			}
-			catch(InvalidOperationException)
-			{
-				return false;
-			}
-
-			relativeX = point.X;
-			var relativeY = point.Y;
-			if(relativeX < 0 || relativeX > overlay.ActualWidth || relativeY < 0 || relativeY > overlay.ActualHeight)
-				return false;
-
-			var boardHeight = overlay.BoardHeight > 0 ? overlay.BoardHeight : overlay.ActualHeight * 0.158;
-			var opponentTop = overlay.ActualHeight / 2 - boardHeight - overlay.ActualHeight * 0.045;
-			var opponentBottom = opponentTop + boardHeight;
-			var playerTop = overlay.ActualHeight / 2 - overlay.ActualHeight * 0.03;
-			var playerBottom = playerTop + boardHeight;
-			if(relativeY >= opponentTop && relativeY <= opponentBottom)
-				side = BoardSide.Opponent;
-			else if(relativeY >= playerTop && relativeY <= playerBottom)
-				side = BoardSide.Player;
-			else
-				return false;
-
-			return true;
-		}
-
-		private static int? TryGetBoardIndex(double relativeX, int boardCount)
-		{
-			if(boardCount <= 0)
-				return null;
-
-			var overlay = Core.Overlay;
-			if(overlay == null)
-				return null;
-
-			var margin = overlay.MinionMargin;
-			var itemWidth = overlay.MinionWidth + margin.Left + margin.Right;
-			if(itemWidth <= 0)
-				return null;
-
-			var groupWidth = itemWidth * boardCount;
-			var boardWidth = overlay.BoardWidth > 0 ? overlay.BoardWidth : overlay.ActualWidth;
-			var groupLeft = (boardWidth - groupWidth) / 2;
-			var groupRight = groupLeft + groupWidth;
-			if(relativeX < groupLeft || relativeX > groupRight)
-				return null;
-
-			var index = (int)Math.Floor((relativeX - groupLeft) / itemWidth);
-			return Math.Max(0, Math.Min(boardCount - 1, index));
-		}
 	}
 }

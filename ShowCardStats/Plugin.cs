@@ -1,13 +1,10 @@
 using System;
-using System.Collections;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Hearthstone_Deck_Tracker;
-using Hearthstone_Deck_Tracker.API;
-using Hearthstone_Deck_Tracker.Hearthstone;
 using Hearthstone_Deck_Tracker.Plugins;
 
 namespace ShowCardStats
@@ -25,9 +22,7 @@ namespace ShowCardStats
 		private SettingsWindow? _settingsWindow;
 		private DispatcherTimer? _autoCloseTimer;
 		private MenuItem? _menuItem;
-		private HoverState? _hoverState;
 		private bool _loaded;
-		private bool _eventsHooked;
 		private bool _activationButtonWasDown;
 		private bool _hiddenBecauseHearthstoneInactive;
 
@@ -35,7 +30,7 @@ namespace ShowCardStats
 		public string Description => "Shows a movable Battlegrounds minion stats overlay with a configurable mouse shortcut.";
 		public string ButtonText => "Options";
 		public string Author => "Local";
-		public Version Version => new Version(1, 2);
+		public Version Version => new Version(1, 3);
 		public MenuItem MenuItem => _menuItem ??= BuildMenu();
 
 		public void OnLoad()
@@ -44,29 +39,14 @@ namespace ShowCardStats
 			_viewModel = new BigStatsViewModel { FontSize = _settings.FontSize, Scale = _settings.Scale };
 			_menuItem = BuildMenu();
 			_loaded = true;
-			HookGameEvents();
 			Diagnostics.Info("Loaded.");
-		}
-
-		private void HookGameEvents()
-		{
-			if(_eventsHooked)
-				return;
-			GameEvents.OnPlayerMinionMouseOver.Add(OnPlayerMinionMouseOver);
-			GameEvents.OnOpponentMinionMouseOver.Add(OnOpponentMinionMouseOver);
-			GameEvents.OnMouseOverOff.Add(OnMouseOverOff);
-			GameEvents.OnGameEnd.Add(HideOverlay);
-			GameEvents.OnInMenu.Add(HideOverlay);
-			_eventsHooked = true;
 		}
 
 		public void OnUnload()
 		{
 			_loaded = false;
-			_hoverState = null;
 			_activationButtonWasDown = false;
 			_hiddenBecauseHearthstoneInactive = false;
-			UnhookGameEvents();
 			InvokeOnUi(() =>
 			{
 				if(_window != null)
@@ -95,6 +75,13 @@ namespace ShowCardStats
 		{
 			if(!_loaded)
 				return;
+
+			var game = Core.Game;
+			if(game == null || game.IsInMenu || !game.IsBattlegroundsMatch)
+			{
+				HideOverlay();
+				return;
+			}
 
 			var hearthstoneWindow = User32.GetHearthstoneWindow();
 			if(hearthstoneWindow == IntPtr.Zero)
@@ -148,30 +135,9 @@ namespace ShowCardStats
 			return root;
 		}
 
-		private void OnPlayerMinionMouseOver(Card card)
-		{
-			if(!_loaded)
-				return;
-			_hoverState = new HoverState(card.Id, BoardSide.Player, DateTime.UtcNow);
-		}
-
-		private void OnOpponentMinionMouseOver(Card card)
-		{
-			if(!_loaded)
-				return;
-			_hoverState = new HoverState(card.Id, BoardSide.Opponent, DateTime.UtcNow);
-		}
-
-		private void OnMouseOverOff()
-		{
-			if(!_loaded)
-				return;
-			// Keep the last minion target briefly; HDT may fire mouse-off during tiny cursor movements before the activation shortcut is processed.
-		}
-
 		private void TryShowStatsFromRightClick()
 		{
-			if(_battlegroundsResolver.TryResolve(_hoverState, out var stats) && stats != null)
+			if(_battlegroundsResolver.TryResolve(out var stats) && stats != null)
 			{
 				ShowStats(stats);
 				return;
@@ -191,60 +157,6 @@ namespace ShowCardStats
 			{
 				Diagnostics.Warn("Activation shortcut handling failed: " + ex.Message);
 			}
-		}
-
-		private void UnhookGameEvents()
-		{
-			if(!_eventsHooked)
-				return;
-			RemoveAction(GameEvents.OnPlayerMinionMouseOver, (Action<Card>)OnPlayerMinionMouseOver, nameof(GameEvents.OnPlayerMinionMouseOver));
-			RemoveAction(GameEvents.OnOpponentMinionMouseOver, (Action<Card>)OnOpponentMinionMouseOver, nameof(GameEvents.OnOpponentMinionMouseOver));
-			RemoveAction(GameEvents.OnMouseOverOff, (Action)OnMouseOverOff, nameof(GameEvents.OnMouseOverOff));
-			RemoveAction(GameEvents.OnGameEnd, (Action)HideOverlay, nameof(GameEvents.OnGameEnd));
-			RemoveAction(GameEvents.OnInMenu, (Action)HideOverlay, nameof(GameEvents.OnInMenu));
-			_eventsHooked = false;
-		}
-
-		private static void RemoveAction<T>(object actionList, Action<T> action, string eventName)
-		{
-			var field = actionList.GetType().GetField("_actions", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-			if(field?.GetValue(actionList) is not IList actions)
-			{
-				Diagnostics.Warn("Could not unhook " + eventName + ": HDT ActionList internals were not found.");
-				return;
-			}
-			var removed = 0;
-			for(var i = actions.Count - 1; i >= 0; i--)
-			{
-				if(actions[i] is Tuple<object, Action<T>> tuple && tuple.Item2 == action)
-				{
-					actions.RemoveAt(i);
-					removed++;
-				}
-			}
-			if(removed == 0)
-				Diagnostics.Warn("Could not unhook " + eventName + ": handler was not found.");
-		}
-
-		private static void RemoveAction(object actionList, Action action, string eventName)
-		{
-			var field = actionList.GetType().GetField("_actions", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-			if(field?.GetValue(actionList) is not IList actions)
-			{
-				Diagnostics.Warn("Could not unhook " + eventName + ": HDT ActionList internals were not found.");
-				return;
-			}
-			var removed = 0;
-			for(var i = actions.Count - 1; i >= 0; i--)
-			{
-				if(actions[i] is Tuple<object, Action> tuple && tuple.Item2 == action)
-				{
-					actions.RemoveAt(i);
-					removed++;
-				}
-			}
-			if(removed == 0)
-				Diagnostics.Warn("Could not unhook " + eventName + ": handler was not found.");
 		}
 
 		private void ShowStats(ResolvedStats stats)
@@ -313,7 +225,7 @@ namespace ShowCardStats
 					_settingsWindow.Activate();
 					return;
 				}
-				_settingsWindow = new SettingsWindow(_settings, ApplySettingsToOverlay, ResetPosition);
+				_settingsWindow = new SettingsWindow(_settings, ApplySettingsFromOptions, ResetPosition);
 				var mainWindow = Application.Current.MainWindow;
 				if(mainWindow != null && mainWindow != _settingsWindow && mainWindow.IsLoaded && mainWindow.IsVisible)
 					_settingsWindow.Owner = mainWindow;
@@ -335,6 +247,13 @@ namespace ShowCardStats
 				_window.Opacity = _settings.Opacity;
 			if(_viewModel != null)
 				_viewModel.BackgroundOpacity = _settings.BackgroundOpacity;
+		}
+
+		private void ApplySettingsFromOptions()
+		{
+			ApplySettingsToOverlay();
+			if(_window?.IsVisible == true)
+				RestartAutoCloseTimer();
 		}
 
 		private void RestartAutoCloseTimer()
@@ -367,11 +286,13 @@ namespace ShowCardStats
 		{
 			if(!_loaded)
 				return;
-			Application.Current.Dispatcher.Invoke(() =>
+			_hiddenBecauseHearthstoneInactive = false;
+			_activationButtonWasDown = false;
+			InvokeOnUi(() =>
 			{
-				if(_window == null)
-					return;
 				StopAutoCloseTimer();
+				if(_window?.IsVisible != true)
+					return;
 				_window.Hide();
 				_window.SavePosition();
 			});
@@ -382,7 +303,7 @@ namespace ShowCardStats
 			InvokeOnUi(() =>
 			{
 				_hiddenBecauseHearthstoneInactive = false;
-			_activationButtonWasDown = true;
+				_activationButtonWasDown = true;
 				StopAutoCloseTimer();
 				if(_window == null)
 					return;
@@ -410,6 +331,12 @@ namespace ShowCardStats
 		{
 			if(!_hiddenBecauseHearthstoneInactive)
 				return;
+			var game = Core.Game;
+			if(game == null || game.IsInMenu || !game.IsBattlegroundsMatch)
+			{
+				_hiddenBecauseHearthstoneInactive = false;
+				return;
+			}
 			InvokeOnUi(() =>
 			{
 				if(_window == null)
