@@ -5,6 +5,11 @@ namespace ShowCardStats
 	public static class StatsFormatter
 	{
 		public const long MaxDisplayValue = 2147483647L;
+		private static readonly NumberFormatInfo DisplayNumberFormat = new NumberFormatInfo
+		{
+			NumberGroupSeparator = ".",
+			NumberGroupSizes = new[] { 3 },
+		};
 
 		public static long Clamp(long value)
 		{
@@ -15,12 +20,10 @@ namespace ShowCardStats
 			return value;
 		}
 
-		public static string Format(long value, bool useThousandsSeparators)
+		public static string Format(long value)
 		{
 			var clamped = Clamp(value);
-			return useThousandsSeparators
-				? clamped.ToString("N0", CultureInfo.InvariantCulture)
-				: clamped.ToString(CultureInfo.InvariantCulture);
+			return clamped.ToString("#,0", DisplayNumberFormat);
 		}
 	}
 }

@@ -9,7 +9,7 @@ using Hearthstone_Deck_Tracker.Utility.Assets;
 
 namespace ShowCardStats
 {
-	public sealed class BigStatsViewModel : INotifyPropertyChanged
+	public sealed class BigStatsViewModel : INotifyPropertyChanged, IDisposable
 	{
 		private ImageSource? _cardImage;
 		private string _cardName = "Unknown";
@@ -19,10 +19,13 @@ namespace ShowCardStats
 		private double _scale = 1.0;
 		private double _backgroundOpacity = 0.9;
 		private int _imageRequestId;
+		private int _disposed;
 		private bool _showCardImage = true;
 		private Hearthstone_Deck_Tracker.Hearthstone.Card? _currentCard;
 
 		public event PropertyChangedEventHandler? PropertyChanged;
+
+		private bool IsDisposed => Volatile.Read(ref _disposed) != 0;
 
 		public ImageSource? CardImage
 		{
@@ -108,17 +111,23 @@ namespace ShowCardStats
 			}
 		}
 
-		public void Update(ResolvedStats stats, bool useThousandsSeparators, bool showCardImage)
+		public void Update(ResolvedStats stats, bool showCardImage)
 		{
+			if(IsDisposed)
+				return;
 			CardName = stats.Card?.LocalizedName ?? stats.Card?.Name ?? stats.CardId ?? "Unknown";
 			_currentCard = stats.Card;
+			var visibilityChanged = ShowCardImage != showCardImage;
 			ShowCardImage = showCardImage;
-			if(ShowCardImage)
-				SetCardImage(stats.Card);
-			else
-				ClearCardImage();
-			Attack = StatsFormatter.Format(stats.Attack, useThousandsSeparators);
-			Health = StatsFormatter.Format(stats.Health, useThousandsSeparators);
+			if(!visibilityChanged)
+			{
+				if(ShowCardImage)
+					SetCardImage(stats.Card);
+				else
+					ClearCardImage();
+			}
+			Attack = StatsFormatter.Format(stats.Attack);
+			Health = StatsFormatter.Format(stats.Health);
 		}
 
 		private void ClearCardImage()
@@ -129,6 +138,8 @@ namespace ShowCardStats
 
 		private void SetCardImage(Hearthstone_Deck_Tracker.Hearthstone.Card? card)
 		{
+			if(IsDisposed)
+				return;
 			var requestId = Interlocked.Increment(ref _imageRequestId);
 			if(card == null)
 			{
@@ -140,7 +151,7 @@ namespace ShowCardStats
 			if(portrait != null)
 			{
 				CardImage = FreezeIfPossible(portrait);
-				_ = LoadFullCardImageAsync(card, requestId);
+				_ = ObserveAsync(LoadFullCardImageAsync(card, requestId));
 				return;
 			}
 
@@ -152,15 +163,17 @@ namespace ShowCardStats
 			}
 
 			CardImage = FreezeIfPossible(AssetDownloaders.cardPortraitDownloader?.PlaceholderAsset);
-			_ = LoadPortraitThenFullCardImageAsync(card, requestId);
+			_ = ObserveAsync(LoadPortraitThenFullCardImageAsync(card, requestId));
 		}
 
 		private async Task LoadPortraitThenFullCardImageAsync(Hearthstone_Deck_Tracker.Hearthstone.Card card, int requestId)
 		{
+			if(IsDisposed)
+				return;
 			var portrait = AssetDownloaders.cardPortraitDownloader == null
 				? null
 				: await AssetDownloaders.cardPortraitDownloader.GetAssetData(card);
-			if(requestId != _imageRequestId)
+			if(IsDisposed || requestId != _imageRequestId)
 				return;
 			if(portrait == null)
 			{
@@ -169,28 +182,57 @@ namespace ShowCardStats
 			}
 			var frozenPortrait = FreezeIfPossible(portrait);
 
-			Application.Current.Dispatcher.Invoke(() =>
-			{
-				if(requestId == _imageRequestId)
-					CardImage = frozenPortrait;
-			});
+			await SetImageOnUiAsync(frozenPortrait, requestId);
 			await LoadFullCardImageAsync(card, requestId);
 		}
 
 		private async Task LoadFullCardImageAsync(Hearthstone_Deck_Tracker.Hearthstone.Card card, int requestId)
 		{
+			if(IsDisposed)
+				return;
 			var fullImage = AssetDownloaders.cardImageDownloader == null
 				? null
 				: await AssetDownloaders.cardImageDownloader.GetAssetData(card);
-			if(fullImage == null || requestId != _imageRequestId)
+			if(fullImage == null || IsDisposed || requestId != _imageRequestId)
 				return;
 			var frozenFullImage = FreezeIfPossible(fullImage);
 
-			Application.Current.Dispatcher.Invoke(() =>
+			await SetImageOnUiAsync(frozenFullImage, requestId);
+		}
+
+		private async Task SetImageOnUiAsync(ImageSource? image, int requestId)
+		{
+			if(IsDisposed || requestId != _imageRequestId)
+				return;
+			var dispatcher = Application.Current?.Dispatcher;
+			if(dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+				return;
+			await dispatcher.InvokeAsync(() =>
 			{
-				if(requestId == _imageRequestId)
-					CardImage = frozenFullImage;
+				if(!IsDisposed && requestId == _imageRequestId)
+					CardImage = image;
 			});
+		}
+
+		private static async Task ObserveAsync(Task task)
+		{
+			try
+			{
+				await task;
+			}
+			catch(Exception ex)
+			{
+				Diagnostics.Warn("Card image loading failed: " + ex);
+			}
+		}
+
+		public void Dispose()
+		{
+			if(Interlocked.Exchange(ref _disposed, 1) != 0)
+				return;
+			Interlocked.Increment(ref _imageRequestId);
+			_currentCard = null;
+			CardImage = null;
 		}
 
 		private static ImageSource? FreezeIfPossible(ImageSource? image)

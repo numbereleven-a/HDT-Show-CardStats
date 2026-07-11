@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Shapes;
@@ -33,38 +32,7 @@ namespace ShowCardStats
 
 		private static bool TryResolveByCursor(out ResolvedStats? stats)
 		{
-			stats = null;
-			if(TryResolveByOverlayHitTest(out stats))
-				return true;
-
-			return TryResolveByDelayedMouseOver(out stats);
-		}
-
-		private static bool TryResolveByDelayedMouseOver(out ResolvedStats? stats)
-		{
-			stats = null;
-			try
-			{
-				var overlay = Core.Overlay;
-				if(overlay == null)
-					return false;
-
-				var flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-				var mouseOver = overlay.GetType().GetField("_entityMouseOver", flags)?.GetValue(overlay);
-				var entity = mouseOver?.GetType().GetField("_current", flags)?.GetValue(mouseOver) as Entity;
-				if(entity == null)
-					return false;
-
-				if(!IsCurrentBoardEntity(entity))
-					return false;
-
-				return TryCreateStats(entity, out stats);
-			}
-			catch(Exception ex)
-			{
-				Diagnostics.Warn("Delayed mouse-over entity lookup failed: " + ex.Message);
-				return false;
-			}
+			return TryResolveByOverlayHitTest(out stats);
 		}
 
 		private static bool TryResolveByOverlayHitTest(out ResolvedStats? stats)
@@ -76,8 +44,10 @@ namespace ShowCardStats
 				if(overlay == null)
 					return false;
 
-				var flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-				var canvas = overlay.GetType().GetField("CanvasInfo", flags)?.GetValue(overlay) as FrameworkElement;
+				var api = HdtBoardHitTestApi.TryGet(overlay);
+				if(api == null)
+					return false;
+				var canvas = api.GetCanvas(overlay);
 				if(canvas == null || !canvas.IsVisible)
 					return false;
 
@@ -92,30 +62,31 @@ namespace ShowCardStats
 					return false;
 				}
 
-				return TryHitBoardByOverlayTargets(overlay, "OppBoardItemsControl", BoardSide.Opponent, cursor, out stats)
-				       || TryHitBoardByOverlayTargets(overlay, "PlayerBoardItemsControl", BoardSide.Player, cursor, out stats);
+				return TryHitBoardByOverlayTargets(overlay, api, BoardSide.Opponent, cursor, out stats)
+				       || TryHitBoardByOverlayTargets(overlay, api, BoardSide.Player, cursor, out stats);
 			}
 			catch(Exception ex)
 			{
-				Diagnostics.Warn("Overlay hit-test failed: " + ex.Message);
+				HdtBoardHitTestApi.LogInvocationFailure(ex);
 				return false;
 			}
 		}
 
-		private static bool TryHitBoardByOverlayTargets(object overlay, string itemsControlFieldName, BoardSide side, Point cursor, out ResolvedStats? stats)
+		private static bool TryHitBoardByOverlayTargets(
+			object overlay,
+			HdtBoardHitTestApi api,
+			BoardSide side,
+			Point cursor,
+			out ResolvedStats? stats)
 		{
 			stats = null;
 			try
 			{
-				var flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-				var overlayType = overlay.GetType();
-				var itemsControl = overlayType.GetField(itemsControlFieldName, flags)?.GetValue(overlay) as ItemsControl;
-				var getTargets = overlayType.GetMethod("GetBoardHoverTargets", flags);
-				var ellipseContains = overlayType.GetMethod("EllipseContains", flags);
-				if(itemsControl == null || getTargets == null || ellipseContains == null)
+				var itemsControl = api.GetBoard(overlay, side);
+				if(itemsControl == null)
 					return false;
 
-				var targets = getTargets.Invoke(overlay, new object[] { itemsControl }) as IEnumerable<Ellipse>;
+				var targets = api.GetTargets(overlay, itemsControl);
 				if(targets == null)
 					return false;
 
@@ -123,7 +94,7 @@ namespace ShowCardStats
 				var index = 0;
 				foreach(var ellipse in targets)
 				{
-					if(index < board.Count && ellipse != null && ellipseContains.Invoke(overlay, new object[] { ellipse, cursor }) is true)
+					if(index < board.Count && ellipse != null && api.Contains(overlay, ellipse, cursor))
 						return TryCreateStats(board[index], out stats);
 					index++;
 				}
@@ -131,7 +102,7 @@ namespace ShowCardStats
 			}
 			catch(Exception ex)
 			{
-				Diagnostics.Warn("Board target hit-test failed: " + ex.Message);
+				HdtBoardHitTestApi.LogInvocationFailure(ex);
 				return false;
 			}
 		}
@@ -147,13 +118,6 @@ namespace ShowCardStats
 			return true;
 		}
 
-		private static bool IsCurrentBoardEntity(Entity entity)
-			=> entity.IsMinion
-			   && entity.IsInPlay
-			   && entity.TakesBoardSlot
-			   && (GetBoardSlots(BoardSide.Player).Any(x => ReferenceEquals(x, entity) || x.Id == entity.Id)
-			       || GetBoardSlots(BoardSide.Opponent).Any(x => ReferenceEquals(x, entity) || x.Id == entity.Id));
-
 		private static IEnumerable<Entity> GetBoardSlots(BoardSide side)
 		{
 			var player = side == BoardSide.Player ? Core.Game.Player : Core.Game.Opponent;
@@ -163,6 +127,5 @@ namespace ShowCardStats
 				.Where(x => x.TakesBoardSlot && x.IsInPlay)
 				.OrderBy(x => x.ZonePosition);
 		}
-
 	}
 }

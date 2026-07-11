@@ -143,6 +143,6 @@ namespace ShowCardStats
 		private static string GetDisplayVersion()
 			=> typeof(Plugin).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
 			   ?? typeof(Plugin).Assembly.GetName().Version?.ToString()
-			   ?? "1.3";
+			   ?? "1.4";
 	}
 }

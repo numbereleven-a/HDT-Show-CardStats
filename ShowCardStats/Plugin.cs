@@ -15,11 +15,11 @@ namespace ShowCardStats
 		private const int VkShift = 0x10;
 		private const int VkMenu = 0x12;
 		private readonly BattlegroundsEntityResolver _battlegroundsResolver = new BattlegroundsEntityResolver();
-		private readonly WarbandsStatsResolver _warbandsResolver = new WarbandsStatsResolver();
 		private PluginSettings _settings = new PluginSettings();
 		private BigStatsViewModel? _viewModel;
 		private BigStatsOverlayWindow? _window;
 		private SettingsWindow? _settingsWindow;
+		private DispatcherTimer? _activationTimer;
 		private DispatcherTimer? _autoCloseTimer;
 		private MenuItem? _menuItem;
 		private bool _loaded;
@@ -30,7 +30,7 @@ namespace ShowCardStats
 		public string Description => "Shows a movable Battlegrounds minion stats overlay with a configurable mouse shortcut.";
 		public string ButtonText => "Options";
 		public string Author => "Local";
-		public Version Version => new Version(1, 3);
+		public Version Version => new Version(1, 4);
 		public MenuItem MenuItem => _menuItem ??= BuildMenu();
 
 		public void OnLoad()
@@ -39,6 +39,7 @@ namespace ShowCardStats
 			_viewModel = new BigStatsViewModel { FontSize = _settings.FontSize, Scale = _settings.Scale };
 			_menuItem = BuildMenu();
 			_loaded = true;
+			InvokeOnUi(StartActivationPolling);
 			Diagnostics.Info("Loaded.");
 		}
 
@@ -47,20 +48,25 @@ namespace ShowCardStats
 			_loaded = false;
 			_activationButtonWasDown = false;
 			_hiddenBecauseHearthstoneInactive = false;
+			var viewModel = _viewModel;
+			_viewModel = null;
 			InvokeOnUi(() =>
 			{
-				if(_window != null)
+				StopActivationPolling();
+				StopAutoCloseTimer();
+				var window = _window;
+				_window = null;
+				if(window != null)
 				{
-					_window.SavePosition();
-					_window.Close();
-					_window = null;
+					window.SavePosition();
+					window.ClosePermanently();
 				}
 				if(_settingsWindow != null)
 				{
 					_settingsWindow.Close();
 					_settingsWindow = null;
 				}
-				StopAutoCloseTimer();
+				viewModel?.Dispose();
 			});
 			_settings.Save();
 			Diagnostics.Info("Unloaded.");
@@ -101,11 +107,37 @@ namespace ShowCardStats
 				return;
 			}
 			RestoreOverlayAfterHearthstoneReturns();
+		}
 
-			var state = GetAsyncKeyState(GetActivationVirtualKey());
-			var wasPressedSinceLastCall = (state & 0x0001) != 0;
-			var isDown = (state & 0x8000) != 0;
-			if((isDown || wasPressedSinceLastCall) && !_activationButtonWasDown && IsActivationModifierDown())
+		private void StartActivationPolling()
+		{
+			StopActivationPolling();
+			_activationTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+			_activationTimer.Tick += ActivationTimerOnTick;
+			_activationTimer.Start();
+		}
+
+		private void StopActivationPolling()
+		{
+			if(_activationTimer == null)
+				return;
+			_activationTimer.Stop();
+			_activationTimer.Tick -= ActivationTimerOnTick;
+			_activationTimer = null;
+		}
+
+		private void ActivationTimerOnTick(object? sender, EventArgs e)
+		{
+			if(!_loaded)
+				return;
+			var game = Core.Game;
+			var canActivate = game != null
+			                  && !game.IsInMenu
+			                  && game.IsBattlegroundsMatch
+			                  && User32.GetHearthstoneWindow() != IntPtr.Zero
+			                  && User32.IsHearthstoneInForeground();
+			var isDown = canActivate && (GetAsyncKeyState(GetActivationVirtualKey()) & 0x8000) != 0;
+			if(isDown && !_activationButtonWasDown && IsActivationModifierDown())
 				SafeTryShowStatsFromRightClick();
 			_activationButtonWasDown = isDown;
 		}
@@ -125,25 +157,12 @@ namespace ShowCardStats
 			options.Click += (_, __) => ShowOptions();
 			root.Items.Add(options);
 
-			var separators = new MenuItem { Header = "Thousands separators", IsCheckable = true, IsChecked = _settings.UseThousandsSeparators };
-			separators.Click += (_, __) =>
-			{
-				_settings.UseThousandsSeparators = separators.IsChecked;
-				_settings.Save();
-			};
-			root.Items.Add(separators);
 			return root;
 		}
 
 		private void TryShowStatsFromRightClick()
 		{
 			if(_battlegroundsResolver.TryResolve(out var stats) && stats != null)
-			{
-				ShowStats(stats);
-				return;
-			}
-
-			if(_warbandsResolver.TryResolve(out stats) && stats != null)
 				ShowStats(stats);
 		}
 
@@ -155,7 +174,7 @@ namespace ShowCardStats
 			}
 			catch(Exception ex)
 			{
-				Diagnostics.Warn("Activation shortcut handling failed: " + ex.Message);
+				Diagnostics.Warn("Activation shortcut handling failed: " + ex);
 			}
 		}
 
@@ -165,9 +184,8 @@ namespace ShowCardStats
 			{
 				EnsureWindow();
 				ApplySettingsToOverlay();
-				_viewModel!.Update(stats, _settings.UseThousandsSeparators, !_settings.HideCardImage);
-				if(!_window!.IsVisible)
-					_window.Show();
+				_viewModel!.Update(stats, !_settings.HideCardImage);
+				ShowOverlayWindow(_window!);
 				RestartAutoCloseTimer();
 			});
 		}
@@ -176,7 +194,14 @@ namespace ShowCardStats
 		{
 			if(_window != null)
 				return;
-			_window = new BigStatsOverlayWindow(_viewModel!, _settings, HideOverlayByUser, IsActivationMouseButton, IsActivationModifierDown);
+			var window = new BigStatsOverlayWindow(_viewModel!, _settings, HideOverlayByUser, IsActivationMouseButton, IsActivationModifierDown);
+			window.Closed += (_, __) =>
+			{
+				StopAutoCloseTimer();
+				if(ReferenceEquals(_window, window))
+					_window = null;
+			};
+			_window = window;
 			ApplySettingsToOverlay();
 		}
 
@@ -193,10 +218,22 @@ namespace ShowCardStats
 				else
 				{
 					ApplySettingsToOverlay();
-					_window.Show();
+					ShowOverlayWindow(_window);
 					RestartAutoCloseTimer();
 				}
 			});
+		}
+
+		private static void ShowOverlayWindow(BigStatsOverlayWindow window)
+		{
+			if(window.IsVisible)
+				return;
+			window.Show();
+			window.Dispatcher.BeginInvoke(new Action(() =>
+			{
+				if(window.IsLoaded && window.IsVisible)
+					window.EnsureVisible();
+			}), DispatcherPriority.Loaded);
 		}
 
 		private void ResetPosition()
@@ -266,10 +303,11 @@ namespace ShowCardStats
 			_autoCloseTimer.Tick += (_, __) =>
 			{
 				StopAutoCloseTimer();
-				if(_window == null)
+				var window = _window;
+				if(window == null || !window.IsLoaded || !window.IsVisible)
 					return;
-				_window.Hide();
-				_window.SavePosition();
+				window.Hide();
+				window.SavePosition();
 			};
 			_autoCloseTimer.Start();
 		}
@@ -342,7 +380,7 @@ namespace ShowCardStats
 				if(_window == null)
 					return;
 				ApplySettingsToOverlay();
-				_window.Show();
+				ShowOverlayWindow(_window);
 				RestartAutoCloseTimer();
 			});
 			_hiddenBecauseHearthstoneInactive = false;

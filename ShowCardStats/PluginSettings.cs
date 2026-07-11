@@ -7,7 +7,8 @@ namespace ShowCardStats
 {
 	public sealed class PluginSettings
 	{
-		private const int CurrentSettingsVersion = 1300;
+		private const int CurrentSettingsVersion = 1400;
+		private static readonly object SaveSync = new object();
 
 		public int SettingsVersion { get; set; }
 		public double Left { get; set; } = 120;
@@ -17,7 +18,6 @@ namespace ShowCardStats
 		public double FontSize { get; set; } = 30;
 		public double Scale { get; set; } = 1.0;
 		public double AutoCloseSeconds { get; set; } = 5;
-		public bool UseThousandsSeparators { get; set; }
 		public string ActivationMouseButton { get; set; } = "Right";
 		public string ActivationModifierKey { get; set; } = "None";
 		public bool HideCardImage { get; set; }
@@ -87,52 +87,94 @@ namespace ShowCardStats
 
 		public static PluginSettings Load()
 		{
-			var path = GetSettingsPath();
-			if(!File.Exists(path))
+			var currentPath = GetSettingsPath();
+			if(TryLoad(currentPath, out var settings))
+				return settings;
+			if(TryLoad(currentPath + ".bak", out settings))
 			{
-				var legacyPath = GetLegacySettingsPath();
-				if(File.Exists(legacyPath))
-					path = legacyPath;
-				else
-					return new PluginSettings { SettingsVersion = CurrentSettingsVersion };
+				Diagnostics.Warn("Loaded settings from backup after the primary settings file could not be read.");
+				return settings;
 			}
 
+			var legacyPath = GetLegacySettingsPath();
+			if(TryLoad(legacyPath, out settings) || TryLoad(legacyPath + ".bak", out settings))
+			{
+				settings.Save();
+				return settings;
+			}
+			return new PluginSettings { SettingsVersion = CurrentSettingsVersion };
+		}
+
+		private static bool TryLoad(string path, out PluginSettings settings)
+		{
+			settings = new PluginSettings();
+			if(!File.Exists(path))
+				return false;
 			try
 			{
 				using(var stream = File.OpenRead(path))
-				{
-					var settings = (PluginSettings?)new XmlSerializer(typeof(PluginSettings)).Deserialize(stream) ?? new PluginSettings();
-					settings.Migrate();
-					settings.Normalize();
-					if(!string.Equals(path, GetSettingsPath(), StringComparison.OrdinalIgnoreCase))
-						settings.Save();
-					return settings;
-				}
+					settings = (PluginSettings?)new XmlSerializer(typeof(PluginSettings)).Deserialize(stream) ?? new PluginSettings();
+				settings.Migrate();
+				settings.Normalize();
+				return true;
 			}
 			catch(Exception ex)
 			{
-				Diagnostics.Warn("Could not load settings: " + ex.Message);
-				return new PluginSettings();
+				Diagnostics.Warn("Could not load settings from " + Path.GetFileName(path) + ": " + ex);
+				return false;
 			}
 		}
 
 		public void Save()
 		{
 			var path = GetSettingsPath();
+			string? tempPath = null;
 			try
 			{
-				SettingsVersion = CurrentSettingsVersion;
 				var dir = Path.GetDirectoryName(path);
 				if(!string.IsNullOrEmpty(dir))
 					Directory.CreateDirectory(dir);
-				using(var stream = File.Create(path))
+				lock(SaveSync)
 				{
-					new XmlSerializer(typeof(PluginSettings)).Serialize(stream, this);
+					Normalize();
+					SettingsVersion = CurrentSettingsVersion;
+					tempPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+					using(var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+					{
+						new XmlSerializer(typeof(PluginSettings)).Serialize(stream, this);
+						stream.Flush(flushToDisk: true);
+					}
+
+					if(File.Exists(path))
+					{
+						var backupPath = path + ".bak";
+						if(File.Exists(backupPath))
+							File.Delete(backupPath);
+						File.Replace(tempPath, path, backupPath, ignoreMetadataErrors: true);
+					}
+					else
+						File.Move(tempPath, path);
+					tempPath = null;
 				}
 			}
 			catch(Exception ex)
 			{
-				Diagnostics.Warn("Could not save settings: " + ex.Message);
+				Diagnostics.Warn("Could not save settings: " + ex);
+			}
+			finally
+			{
+				if(tempPath != null)
+				{
+					try
+					{
+						if(File.Exists(tempPath))
+							File.Delete(tempPath);
+					}
+					catch(Exception ex)
+					{
+						Diagnostics.Warn("Could not remove temporary settings file: " + ex.Message);
+					}
+				}
 			}
 		}
 
