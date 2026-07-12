@@ -24,6 +24,7 @@ namespace ShowCardStats
 		private readonly Action _resetPosition;
 		private bool _loading = true;
 		private bool _dirty;
+		private const double DefaultWindowHeight = 610;
 
 		public SettingsWindow(PluginSettings settings, Action apply, Action resetPosition)
 		{
@@ -141,6 +142,13 @@ namespace ShowCardStats
 			Close();
 		}
 
+		private void SettingsWindow_OnLoaded(object sender, RoutedEventArgs e)
+		{
+			var availableHeight = Math.Max(200, SystemParameters.WorkArea.Height - 24);
+			MaxHeight = availableHeight;
+			Height = Math.Min(DefaultWindowHeight, availableHeight);
+		}
+
 		protected override void OnClosed(EventArgs e)
 		{
 			SaveIfDirty();
@@ -175,6 +183,6 @@ namespace ShowCardStats
 		private static string GetDisplayVersion()
 			=> typeof(Plugin).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
 			   ?? typeof(Plugin).Assembly.GetName().Version?.ToString()
-			   ?? "1.41";
+			   ?? "1.5";
 	}
 }

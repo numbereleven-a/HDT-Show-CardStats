@@ -57,7 +57,7 @@
                            FontWeight="Bold"
                            FontSize="{Binding FontSize}"
                            TextAlignment="Center"
-                           TextWrapping="Wrap"/>
+                           TextWrapping="NoWrap"/>
             </StackPanel>
             <StackPanel Grid.Row="3">
                 <TextBlock Text="Health"
@@ -69,7 +69,7 @@
                            FontWeight="Bold"
                            FontSize="{Binding FontSize}"
                            TextAlignment="Center"
-                           TextWrapping="Wrap"/>
+                           TextWrapping="NoWrap"/>
             </StackPanel>
         </Grid>
     </Border>

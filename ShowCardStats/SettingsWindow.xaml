@@ -5,20 +5,25 @@
         Width="360"
         Height="610"
         ResizeMode="NoResize"
-        WindowStartupLocation="CenterOwner">
+        WindowStartupLocation="CenterOwner"
+        Loaded="SettingsWindow_OnLoaded">
     <Grid Margin="14">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
+        <ScrollViewer x:Name="SettingsScrollViewer"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+            <Grid MinHeight="{Binding ActualHeight, ElementName=SettingsScrollViewer}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
 
         <StackPanel Grid.Row="0" Margin="0,0,0,14">
             <TextBlock Text="Activation mouse button" FontWeight="SemiBold" Margin="0,0,0,4"/>
@@ -123,10 +128,12 @@
                        Foreground="#FF555555"/>
         </StackPanel>
 
-        <Button Grid.Row="9"
-                Width="90"
-                HorizontalAlignment="Right"
-                Content="Close"
-                Click="CloseButton_OnClick"/>
+                <Button Grid.Row="9"
+                        Width="90"
+                        HorizontalAlignment="Right"
+                        Content="Close"
+                        Click="CloseButton_OnClick"/>
+            </Grid>
+        </ScrollViewer>
     </Grid>
 </Window>
