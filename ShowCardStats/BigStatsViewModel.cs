@@ -21,6 +21,10 @@ namespace ShowCardStats
 		private int _imageRequestId;
 		private int _disposed;
 		private bool _showCardImage = true;
+		private string _numberSeparator = PluginSettings.SeparatorNone;
+		private long _currentAttack;
+		private long _currentHealth;
+		private bool _hasCurrentStats;
 		private Hearthstone_Deck_Tracker.Hearthstone.Card? _currentCard;
 
 		public event PropertyChangedEventHandler? PropertyChanged;
@@ -93,6 +97,19 @@ namespace ShowCardStats
 
 		public Visibility CardImageVisibility => ShowCardImage ? Visibility.Visible : Visibility.Collapsed;
 
+		public string NumberSeparator
+		{
+			get => _numberSeparator;
+			set
+			{
+				var normalized = PluginSettings.CanonicalizeNumberSeparator(value);
+				if(string.Equals(_numberSeparator, normalized, StringComparison.Ordinal))
+					return;
+				_numberSeparator = normalized;
+				UpdateFormattedStats();
+			}
+		}
+
 		public Brush BackgroundBrush
 		{
 			get
@@ -111,11 +128,15 @@ namespace ShowCardStats
 			}
 		}
 
-		public void Update(ResolvedStats stats, bool showCardImage)
+		public void Update(ResolvedStats stats, string numberSeparator, bool showCardImage)
 		{
 			if(IsDisposed)
 				return;
 			CardName = stats.Card?.LocalizedName ?? stats.Card?.Name ?? stats.CardId ?? "Unknown";
+			_currentAttack = stats.Attack;
+			_currentHealth = stats.Health;
+			_hasCurrentStats = true;
+			_numberSeparator = PluginSettings.CanonicalizeNumberSeparator(numberSeparator);
 			_currentCard = stats.Card;
 			var visibilityChanged = ShowCardImage != showCardImage;
 			ShowCardImage = showCardImage;
@@ -126,8 +147,15 @@ namespace ShowCardStats
 				else
 					ClearCardImage();
 			}
-			Attack = StatsFormatter.Format(stats.Attack);
-			Health = StatsFormatter.Format(stats.Health);
+			UpdateFormattedStats();
+		}
+
+		private void UpdateFormattedStats()
+		{
+			if(!_hasCurrentStats || IsDisposed)
+				return;
+			Attack = StatsFormatter.Format(_currentAttack, _numberSeparator);
+			Health = StatsFormatter.Format(_currentHealth, _numberSeparator);
 		}
 
 		private void ClearCardImage()

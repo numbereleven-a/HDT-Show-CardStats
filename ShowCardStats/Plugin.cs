@@ -30,7 +30,7 @@ namespace ShowCardStats
 		public string Description => "Shows a movable Battlegrounds minion stats overlay with a configurable mouse shortcut.";
 		public string ButtonText => "Options";
 		public string Author => "Local";
-		public Version Version => new Version(1, 4);
+		public Version Version => new Version(1, 41);
 		public MenuItem MenuItem => _menuItem ??= BuildMenu();
 
 		public void OnLoad()
@@ -184,7 +184,7 @@ namespace ShowCardStats
 			{
 				EnsureWindow();
 				ApplySettingsToOverlay();
-				_viewModel!.Update(stats, !_settings.HideCardImage);
+				_viewModel!.Update(stats, _settings.NumberSeparator, !_settings.HideCardImage);
 				ShowOverlayWindow(_window!);
 				RestartAutoCloseTimer();
 			});
@@ -279,6 +279,7 @@ namespace ShowCardStats
 				_viewModel.FontSize = _settings.FontSize;
 				_viewModel.Scale = _settings.Scale;
 				_viewModel.ShowCardImage = !_settings.HideCardImage;
+				_viewModel.NumberSeparator = _settings.NumberSeparator;
 			}
 			if(_window != null)
 				_window.Opacity = _settings.Opacity;

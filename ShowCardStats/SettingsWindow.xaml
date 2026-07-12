@@ -3,11 +3,12 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Show Card Stats Options"
         Width="360"
-        Height="550"
+        Height="610"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner">
     <Grid Margin="14">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -32,6 +33,12 @@
         </StackPanel>
 
         <StackPanel Grid.Row="2" Margin="0,0,0,14">
+            <TextBlock Text="Number separator" FontWeight="SemiBold" Margin="0,0,0,4"/>
+            <ComboBox x:Name="NumberSeparatorComboBox"
+                      SelectionChanged="NumberSeparatorComboBox_OnSelectionChanged"/>
+        </StackPanel>
+
+        <StackPanel Grid.Row="3" Margin="0,0,0,14">
             <DockPanel Margin="0,0,0,4">
                 <TextBlock Text="Auto close, seconds" FontWeight="SemiBold"/>
                 <TextBlock x:Name="AutoCloseValue" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
@@ -46,7 +53,7 @@
                     ValueChanged="AutoCloseSlider_OnValueChanged"/>
         </StackPanel>
 
-        <StackPanel Grid.Row="3" Margin="0,0,0,14">
+        <StackPanel Grid.Row="4" Margin="0,0,0,14">
             <DockPanel Margin="0,0,0,4">
                 <TextBlock Text="Opacity" FontWeight="SemiBold"/>
                 <TextBlock x:Name="OpacityValue" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
@@ -61,7 +68,7 @@
                     ValueChanged="OpacitySlider_OnValueChanged"/>
         </StackPanel>
 
-        <StackPanel Grid.Row="4" Margin="0,0,0,14">
+        <StackPanel Grid.Row="5" Margin="0,0,0,14">
             <DockPanel Margin="0,0,0,4">
                 <TextBlock Text="Background opacity" FontWeight="SemiBold"/>
                 <TextBlock x:Name="BackgroundOpacityValue" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
@@ -76,7 +83,7 @@
                     ValueChanged="BackgroundOpacitySlider_OnValueChanged"/>
         </StackPanel>
 
-        <StackPanel Grid.Row="5" Margin="0,0,0,14">
+        <StackPanel Grid.Row="6" Margin="0,0,0,14">
             <DockPanel Margin="0,0,0,4">
                 <TextBlock Text="Overlay size" FontWeight="SemiBold"/>
                 <TextBlock x:Name="ScaleValue" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
@@ -91,7 +98,7 @@
                     ValueChanged="ScaleSlider_OnValueChanged"/>
         </StackPanel>
 
-        <Grid Grid.Row="6" Margin="0,0,0,14">
+        <Grid Grid.Row="7" Margin="0,0,0,14">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
@@ -107,7 +114,7 @@
                     Click="ResetPositionButton_OnClick"/>
         </Grid>
 
-        <StackPanel Grid.Row="7" Margin="0,0,0,14" VerticalAlignment="Bottom">
+        <StackPanel Grid.Row="8" Margin="0,0,0,14" VerticalAlignment="Bottom">
             <TextBlock x:Name="VersionValue"
                        Foreground="#FF555555"
                        Margin="0,0,0,6"/>
@@ -116,7 +123,7 @@
                        Foreground="#FF555555"/>
         </StackPanel>
 
-        <Button Grid.Row="8"
+        <Button Grid.Row="9"
                 Width="90"
                 HorizontalAlignment="Right"
                 Content="Close"

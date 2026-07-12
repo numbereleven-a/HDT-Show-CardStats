@@ -11,10 +11,12 @@ namespace ShowCardStats.Tests
 			AssertEqual(0L, StatsFormatter.Clamp(0), "zero remains zero");
 			AssertEqual(2147483647L, StatsFormatter.Clamp(2147483647L), "max remains max");
 			AssertEqual(2147483647L, StatsFormatter.Clamp(2147483648L), "above max clamps");
-			AssertEqual("999", StatsFormatter.Format(999), "three-digit formatting");
-			AssertEqual("1.000", StatsFormatter.Format(1000), "thousands formatting");
-			AssertEqual("2.147.483.647", StatsFormatter.Format(9999999999L), "max formatting");
-			AssertEqual("0", StatsFormatter.Format(-50), "negative formatting");
+			AssertEqual("999", StatsFormatter.Format(999, PluginSettings.SeparatorNone), "three-digit formatting");
+			AssertEqual("2147483647", StatsFormatter.Format(9999999999L, PluginSettings.SeparatorNone), "joined max formatting");
+			AssertEqual("2.147.483.647", StatsFormatter.Format(9999999999L, PluginSettings.SeparatorDot), "dot max formatting");
+			AssertEqual("2,147,483,647", StatsFormatter.Format(9999999999L, PluginSettings.SeparatorComma), "comma max formatting");
+			AssertEqual("2 147 483 647", StatsFormatter.Format(9999999999L, PluginSettings.SeparatorSpace), "space max formatting");
+			AssertEqual("0", StatsFormatter.Format(-50, PluginSettings.SeparatorNone), "negative formatting");
 			AssertEqual(true, PluginSettings.IsValidActivationMouseButton("Right"), "right activation button is valid");
 			AssertEqual(false, PluginSettings.IsValidActivationMouseButton("Left"), "left activation button is not valid");
 			AssertEqual(true, PluginSettings.IsValidActivationModifierKey("Shift"), "shift activation modifier is valid");
@@ -26,6 +28,13 @@ namespace ShowCardStats.Tests
 			lowercaseSettings.Normalize();
 			AssertEqual("Middle", lowercaseSettings.ActivationMouseButton, "activation button casing is canonicalized");
 			AssertEqual("Ctrl", lowercaseSettings.ActivationModifierKey, "activation modifier casing is canonicalized");
+			AssertEqual(PluginSettings.SeparatorNone, new PluginSettings().NumberSeparator, "number separator defaults to none");
+			var separatorSettings = new PluginSettings { NumberSeparator = "comma" };
+			separatorSettings.Normalize();
+			AssertEqual(PluginSettings.SeparatorComma, separatorSettings.NumberSeparator, "number separator casing is canonicalized");
+			separatorSettings.NumberSeparator = "invalid";
+			separatorSettings.Normalize();
+			AssertEqual(PluginSettings.SeparatorNone, separatorSettings.NumberSeparator, "invalid number separator falls back to none");
 			var invalidNumericSettings = new PluginSettings
 			{
 				Left = double.NaN,

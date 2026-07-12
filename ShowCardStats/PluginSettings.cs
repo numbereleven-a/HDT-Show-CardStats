@@ -7,8 +7,12 @@ namespace ShowCardStats
 {
 	public sealed class PluginSettings
 	{
-		private const int CurrentSettingsVersion = 1400;
+		private const int CurrentSettingsVersion = 1410;
 		private static readonly object SaveSync = new object();
+		public const string SeparatorNone = "None";
+		public const string SeparatorDot = "Dot";
+		public const string SeparatorComma = "Comma";
+		public const string SeparatorSpace = "Space";
 
 		public int SettingsVersion { get; set; }
 		public double Left { get; set; } = 120;
@@ -20,6 +24,7 @@ namespace ShowCardStats
 		public double AutoCloseSeconds { get; set; } = 5;
 		public string ActivationMouseButton { get; set; } = "Right";
 		public string ActivationModifierKey { get; set; } = "None";
+		public string NumberSeparator { get; set; } = SeparatorNone;
 		public bool HideCardImage { get; set; }
 
 		public void Normalize()
@@ -40,6 +45,7 @@ namespace ShowCardStats
 				AutoCloseSeconds = 0;
 			ActivationMouseButton = CanonicalizeActivationMouseButton(ActivationMouseButton);
 			ActivationModifierKey = CanonicalizeActivationModifierKey(ActivationModifierKey);
+			NumberSeparator = CanonicalizeNumberSeparator(NumberSeparator);
 		}
 
 		private static bool IsFinite(double value)
@@ -83,6 +89,17 @@ namespace ShowCardStats
 			if(string.Equals(value, "Alt", StringComparison.OrdinalIgnoreCase))
 				return "Alt";
 			return "None";
+		}
+
+		public static string CanonicalizeNumberSeparator(string? value)
+		{
+			if(string.Equals(value, SeparatorDot, StringComparison.OrdinalIgnoreCase))
+				return SeparatorDot;
+			if(string.Equals(value, SeparatorComma, StringComparison.OrdinalIgnoreCase))
+				return SeparatorComma;
+			if(string.Equals(value, SeparatorSpace, StringComparison.OrdinalIgnoreCase))
+				return SeparatorSpace;
+			return SeparatorNone;
 		}
 
 		public static PluginSettings Load()

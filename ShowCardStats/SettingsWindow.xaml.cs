@@ -6,6 +6,19 @@ namespace ShowCardStats
 {
 	public partial class SettingsWindow : Window
 	{
+		private sealed class NumberSeparatorChoice
+		{
+			public NumberSeparatorChoice(string value, string label)
+			{
+				Value = value;
+				Label = label;
+			}
+
+			public string Value { get; }
+			private string Label { get; }
+			public override string ToString() => Label;
+		}
+
 		private readonly PluginSettings _settings;
 		private readonly Action _apply;
 		private readonly Action _resetPosition;
@@ -20,8 +33,17 @@ namespace ShowCardStats
 			InitializeComponent();
 			ActivationMouseButtonComboBox.ItemsSource = new[] { "Right", "Middle", "XButton1", "XButton2" };
 			ActivationModifierKeyComboBox.ItemsSource = new[] { "None", "Ctrl", "Shift", "Alt" };
+			var separatorChoices = new[]
+			{
+				new NumberSeparatorChoice(PluginSettings.SeparatorNone, "None (2147483647)"),
+				new NumberSeparatorChoice(PluginSettings.SeparatorDot, "Dot (2.147.483.647)"),
+				new NumberSeparatorChoice(PluginSettings.SeparatorComma, "Comma (2,147,483,647)"),
+				new NumberSeparatorChoice(PluginSettings.SeparatorSpace, "Space (2 147 483 647)"),
+			};
+			NumberSeparatorComboBox.ItemsSource = separatorChoices;
 			ActivationMouseButtonComboBox.SelectedItem = settings.ActivationMouseButton;
 			ActivationModifierKeyComboBox.SelectedItem = settings.ActivationModifierKey;
+			NumberSeparatorComboBox.SelectedItem = Array.Find(separatorChoices, x => x.Value == settings.NumberSeparator) ?? separatorChoices[0];
 			HideCardImageCheckBox.IsChecked = settings.HideCardImage;
 			AutoCloseSlider.Value = settings.AutoCloseSeconds;
 			OpacitySlider.Value = settings.Opacity * 100;
@@ -48,6 +70,16 @@ namespace ShowCardStats
 				return;
 			if(ActivationModifierKeyComboBox.SelectedItem is string value)
 				_settings.ActivationModifierKey = value;
+			ApplyChangedSettings();
+			SaveIfDirty();
+		}
+
+		private void NumberSeparatorComboBox_OnSelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+		{
+			if(_loading)
+				return;
+			if(NumberSeparatorComboBox.SelectedItem is NumberSeparatorChoice choice)
+				_settings.NumberSeparator = choice.Value;
 			ApplyChangedSettings();
 			SaveIfDirty();
 		}
@@ -143,6 +175,6 @@ namespace ShowCardStats
 		private static string GetDisplayVersion()
 			=> typeof(Plugin).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
 			   ?? typeof(Plugin).Assembly.GetName().Version?.ToString()
-			   ?? "1.4";
+			   ?? "1.41";
 	}
 }
