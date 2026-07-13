@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media.Animation;
 
 namespace ShowCardStats
 {
@@ -11,28 +12,37 @@ namespace ShowCardStats
 		private const int WmMouseActivate = 0x0021;
 		private const int MaNoActivate = 3;
 		private readonly PluginSettings _settings;
-		private readonly Action _manualClose;
+		private readonly bool _useStrongestPosition;
+		private readonly Action _activationAction;
+		private readonly Action _closeRequested;
 		private readonly Func<MouseButton, bool> _isManualCloseButton;
 		private readonly Func<bool> _isManualCloseModifierDown;
 		private HwndSource? _hwndSource;
 		private bool _allowPermanentClose;
+		private int _refreshAnimationId;
+		public bool PositionLocked { get; set; }
 
 		public BigStatsOverlayWindow(
 			BigStatsViewModel viewModel,
 			PluginSettings settings,
-			Action manualClose,
+			bool useStrongestPosition,
+			Action activationAction,
+			Action closeRequested,
 			Func<MouseButton, bool> isManualCloseButton,
 			Func<bool> isManualCloseModifierDown)
 		{
 			_settings = settings;
-			_manualClose = manualClose;
+			_useStrongestPosition = useStrongestPosition;
+			_activationAction = activationAction;
+			_closeRequested = closeRequested;
 			_isManualCloseButton = isManualCloseButton;
 			_isManualCloseModifierDown = isManualCloseModifierDown;
 			InitializeComponent();
 			DataContext = viewModel;
-			Left = settings.Left;
-			Top = settings.Top;
-			Opacity = Math.Max(0.35, Math.Min(1.0, settings.Opacity));
+			Left = useStrongestPosition ? settings.StrongestLeft : settings.Left;
+			Top = useStrongestPosition ? settings.StrongestTop : settings.Top;
+			var opacity = useStrongestPosition ? settings.StrongestOpacity : settings.Opacity;
+			Opacity = Math.Max(0.35, Math.Min(1.0, opacity));
 		}
 
 		protected override void OnSourceInitialized(EventArgs e)
@@ -57,9 +67,18 @@ namespace ShowCardStats
 		{
 			if(double.IsNaN(Left) || double.IsNaN(Top))
 				return;
-			_settings.Left = Left;
-			_settings.Top = Top;
-			_settings.Opacity = Opacity;
+			if(_useStrongestPosition)
+			{
+				_settings.StrongestLeft = Left;
+				_settings.StrongestTop = Top;
+				_settings.StrongestOpacity = Opacity;
+			}
+			else
+			{
+				_settings.Left = Left;
+				_settings.Top = Top;
+				_settings.Opacity = Opacity;
+			}
 			_settings.Save();
 		}
 
@@ -88,12 +107,50 @@ namespace ShowCardStats
 			Close();
 		}
 
+		public void PlayRefreshAnimation()
+		{
+			var animationId = ++_refreshAnimationId;
+			RefreshRotation.BeginAnimation(System.Windows.Media.RotateTransform.AngleProperty, null);
+			RefreshGlyph.BeginAnimation(OpacityProperty, null);
+			RefreshRotation.Angle = 0;
+			RefreshGlyph.Opacity = 1;
+
+			var duration = TimeSpan.FromMilliseconds(450);
+			var spin = new DoubleAnimation(0, 360, duration)
+			{
+				EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+			};
+			var fade = new DoubleAnimation(1, 0, duration)
+			{
+				BeginTime = TimeSpan.FromMilliseconds(180),
+			};
+			fade.Completed += (_, __) =>
+			{
+				if(animationId == _refreshAnimationId)
+					RefreshGlyph.Opacity = 0;
+			};
+			RefreshRotation.BeginAnimation(System.Windows.Media.RotateTransform.AngleProperty, spin);
+			RefreshGlyph.BeginAnimation(OpacityProperty, fade);
+		}
+
+		public void PlayMvpChangedAnimation()
+		{
+			MvpChangeHighlight.BeginAnimation(OpacityProperty, null);
+			var pulse = new DoubleAnimationUsingKeyFrames();
+			pulse.KeyFrames.Add(new DiscreteDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+			pulse.KeyFrames.Add(new EasingDoubleKeyFrame(0.95, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(100))));
+			pulse.KeyFrames.Add(new EasingDoubleKeyFrame(0.2, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(300))));
+			pulse.KeyFrames.Add(new EasingDoubleKeyFrame(0.8, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(420))));
+			pulse.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(700))));
+			MvpChangeHighlight.BeginAnimation(OpacityProperty, pulse);
+		}
+
 		protected override void OnClosing(CancelEventArgs e)
 		{
 			if(!_allowPermanentClose)
 			{
 				e.Cancel = true;
-				_manualClose();
+				_closeRequested();
 			}
 			base.OnClosing(e);
 		}
@@ -110,7 +167,7 @@ namespace ShowCardStats
 
 		private void Root_OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
 		{
-			if(e.ButtonState != MouseButtonState.Pressed)
+			if(PositionLocked || e.ButtonState != MouseButtonState.Pressed)
 				return;
 			try
 			{
@@ -127,7 +184,7 @@ namespace ShowCardStats
 			if(!_isManualCloseButton(e.ChangedButton) || !_isManualCloseModifierDown())
 				return;
 			e.Handled = true;
-			_manualClose();
+			_activationAction();
 		}
 	}
 }

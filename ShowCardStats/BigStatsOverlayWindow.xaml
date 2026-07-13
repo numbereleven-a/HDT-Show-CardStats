@@ -27,11 +27,42 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-            <Border Grid.Row="0"
+            <Grid Grid.Row="0"
+                  HorizontalAlignment="Center"
+                  Visibility="{Binding OverlayLabelVisibility}"
+                  Margin="0,2,0,-4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="18"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="18"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="1"
+                           Text="{Binding OverlayLabel}"
+                           Foreground="#FFFFD45A"
+                           FontSize="13"
+                           FontWeight="Bold"
+                           TextAlignment="Center"/>
+                <TextBlock x:Name="RefreshGlyph"
+                           Grid.Column="2"
+                           Text="↻"
+                           Opacity="0"
+                           Foreground="#FFFFD45A"
+                           FontSize="14"
+                           FontWeight="Bold"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           RenderTransformOrigin="0.5,0.5">
+                    <TextBlock.RenderTransform>
+                        <RotateTransform x:Name="RefreshRotation"/>
+                    </TextBlock.RenderTransform>
+                </TextBlock>
+            </Grid>
+            <Border Grid.Row="1"
                     Width="150"
                     Height="210"
-                    Margin="0,0,0,1"
+                    Margin="0"
                     Background="Transparent"
                     CornerRadius="4"
                     ClipToBounds="True"
@@ -39,19 +70,20 @@
                 <Image Source="{Binding CardImage}"
                        Stretch="Uniform"/>
             </Border>
-            <TextBlock Grid.Row="1"
+            <TextBlock Grid.Row="2"
                        Text="{Binding CardName}"
                        Foreground="#FFE8ECEF"
                        FontSize="12"
                        FontWeight="SemiBold"
                        TextAlignment="Center"
                        TextTrimming="CharacterEllipsis"
-                       Margin="0,-4,0,4"/>
-            <StackPanel Grid.Row="2" Margin="0,0,0,8">
+                       Margin="0,-6,0,0"/>
+            <StackPanel Grid.Row="3" Margin="0,0,0,2">
                 <TextBlock Text="Attack"
                            Foreground="#FFB6BEC8"
                            FontSize="11"
-                           TextAlignment="Center"/>
+                           TextAlignment="Center"
+                           Margin="0,0,0,-2"/>
                 <TextBlock Text="{Binding Attack}"
                            Foreground="#FFFFD45A"
                            FontWeight="Bold"
@@ -59,11 +91,12 @@
                            TextAlignment="Center"
                            TextWrapping="NoWrap"/>
             </StackPanel>
-            <StackPanel Grid.Row="3">
+            <StackPanel Grid.Row="4">
                 <TextBlock Text="Health"
                            Foreground="#FFB6BEC8"
                            FontSize="11"
-                           TextAlignment="Center"/>
+                           TextAlignment="Center"
+                           Margin="0,0,0,-2"/>
                 <TextBlock Text="{Binding Health}"
                            Foreground="#FF75F28D"
                            FontWeight="Bold"
@@ -71,6 +104,15 @@
                            TextAlignment="Center"
                            TextWrapping="NoWrap"/>
             </StackPanel>
+            <Border x:Name="MvpChangeHighlight"
+                    Grid.RowSpan="5"
+                    Margin="-6"
+                    BorderBrush="#FFFFD45A"
+                    BorderThickness="2"
+                    CornerRadius="5"
+                    Opacity="0"
+                    IsHitTestVisible="False"
+                    Panel.ZIndex="10"/>
         </Grid>
     </Border>
 </Window>

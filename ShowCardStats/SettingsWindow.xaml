@@ -2,138 +2,296 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Show Card Stats Options"
-        Width="360"
-        Height="610"
-        ResizeMode="NoResize"
+        Width="460"
+        Height="760"
+        MinWidth="380"
+        MinHeight="460"
+        ResizeMode="CanResizeWithGrip"
         WindowStartupLocation="CenterOwner"
         Loaded="SettingsWindow_OnLoaded">
     <Grid Margin="14">
-        <ScrollViewer x:Name="SettingsScrollViewer"
-                      VerticalScrollBarVisibility="Auto"
-                      HorizontalScrollBarVisibility="Disabled">
-            <Grid MinHeight="{Binding ActualHeight, ElementName=SettingsScrollViewer}">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0" Margin="0,0,0,14">
-            <TextBlock Text="Activation mouse button" FontWeight="SemiBold" Margin="0,0,0,4"/>
-            <ComboBox x:Name="ActivationMouseButtonComboBox"
-                      SelectionChanged="ActivationMouseButtonComboBox_OnSelectionChanged"/>
-        </StackPanel>
+        <TabControl Grid.Row="0">
+            <TabItem Header="General">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="12">
+                        <CheckBox x:Name="SelectedCardOverlayEnabledCheckBox"
+                                  Margin="0,0,0,14"
+                                  Content="Enable selected card overlay"
+                                  Checked="SelectedCardOverlayEnabledCheckBox_OnChanged"
+                                  Unchecked="SelectedCardOverlayEnabledCheckBox_OnChanged"/>
 
-        <StackPanel Grid.Row="1" Margin="0,0,0,14">
-            <TextBlock Text="Activation modifier key" FontWeight="SemiBold" Margin="0,0,0,4"/>
-            <ComboBox x:Name="ActivationModifierKeyComboBox"
-                      SelectionChanged="ActivationModifierKeyComboBox_OnSelectionChanged"/>
-        </StackPanel>
+                        <CheckBox x:Name="LockOverlayPositionsCheckBox"
+                                  Margin="0,0,0,14"
+                                  Content="Lock overlay positions"
+                                  Checked="LockOverlayPositionsCheckBox_OnChanged"
+                                  Unchecked="LockOverlayPositionsCheckBox_OnChanged"/>
 
-        <StackPanel Grid.Row="2" Margin="0,0,0,14">
-            <TextBlock Text="Number separator" FontWeight="SemiBold" Margin="0,0,0,4"/>
-            <ComboBox x:Name="NumberSeparatorComboBox"
-                      SelectionChanged="NumberSeparatorComboBox_OnSelectionChanged"/>
-        </StackPanel>
+                        <StackPanel Margin="0,0,0,14">
+                            <TextBlock Text="Activation mouse button" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                            <ComboBox x:Name="ActivationMouseButtonComboBox"
+                                      SelectionChanged="ActivationMouseButtonComboBox_OnSelectionChanged"/>
+                        </StackPanel>
 
-        <StackPanel Grid.Row="3" Margin="0,0,0,14">
-            <DockPanel Margin="0,0,0,4">
-                <TextBlock Text="Auto close, seconds" FontWeight="SemiBold"/>
-                <TextBlock x:Name="AutoCloseValue" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
-            </DockPanel>
-            <Slider x:Name="AutoCloseSlider"
-                    Minimum="0"
-                    Maximum="60"
-                    TickFrequency="1"
-                    IsSnapToTickEnabled="True"
-                    LostMouseCapture="Slider_OnInteractionComplete"
-                    PreviewMouseLeftButtonUp="Slider_OnInteractionComplete"
-                    ValueChanged="AutoCloseSlider_OnValueChanged"/>
-        </StackPanel>
+                        <StackPanel Margin="0,0,0,14">
+                            <TextBlock Text="Activation modifier key" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                            <ComboBox x:Name="ActivationModifierKeyComboBox"
+                                      SelectionChanged="ActivationModifierKeyComboBox_OnSelectionChanged"/>
+                        </StackPanel>
 
-        <StackPanel Grid.Row="4" Margin="0,0,0,14">
-            <DockPanel Margin="0,0,0,4">
-                <TextBlock Text="Opacity" FontWeight="SemiBold"/>
-                <TextBlock x:Name="OpacityValue" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
-            </DockPanel>
-            <Slider x:Name="OpacitySlider"
-                    Minimum="35"
-                    Maximum="100"
-                    TickFrequency="1"
-                    IsSnapToTickEnabled="True"
-                    LostMouseCapture="Slider_OnInteractionComplete"
-                    PreviewMouseLeftButtonUp="Slider_OnInteractionComplete"
-                    ValueChanged="OpacitySlider_OnValueChanged"/>
-        </StackPanel>
+                        <StackPanel Margin="0,0,0,14">
+                            <TextBlock Text="Number separator" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                            <ComboBox x:Name="NumberSeparatorComboBox"
+                                      SelectionChanged="NumberSeparatorComboBox_OnSelectionChanged"/>
+                        </StackPanel>
 
-        <StackPanel Grid.Row="5" Margin="0,0,0,14">
-            <DockPanel Margin="0,0,0,4">
-                <TextBlock Text="Background opacity" FontWeight="SemiBold"/>
-                <TextBlock x:Name="BackgroundOpacityValue" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
-            </DockPanel>
-            <Slider x:Name="BackgroundOpacitySlider"
-                    Minimum="0"
-                    Maximum="100"
-                    TickFrequency="1"
-                    IsSnapToTickEnabled="True"
-                    LostMouseCapture="Slider_OnInteractionComplete"
-                    PreviewMouseLeftButtonUp="Slider_OnInteractionComplete"
-                    ValueChanged="BackgroundOpacitySlider_OnValueChanged"/>
-        </StackPanel>
+                        <StackPanel IsEnabled="{Binding IsChecked, ElementName=SelectedCardOverlayEnabledCheckBox}">
+                            <StackPanel Margin="0,0,0,14">
+                                <DockPanel Margin="0,0,0,4">
+                                    <TextBlock Text="Selected card auto close, seconds" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="AutoCloseValue" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                                <Slider x:Name="AutoCloseSlider"
+                                        Minimum="0"
+                                        Maximum="60"
+                                        TickFrequency="1"
+                                        IsSnapToTickEnabled="True"
+                                        LostMouseCapture="Slider_OnInteractionComplete"
+                                        PreviewMouseLeftButtonUp="Slider_OnInteractionComplete"
+                                        ValueChanged="AutoCloseSlider_OnValueChanged"/>
+                            </StackPanel>
 
-        <StackPanel Grid.Row="6" Margin="0,0,0,14">
-            <DockPanel Margin="0,0,0,4">
-                <TextBlock Text="Overlay size" FontWeight="SemiBold"/>
-                <TextBlock x:Name="ScaleValue" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
-            </DockPanel>
-            <Slider x:Name="ScaleSlider"
-                    Minimum="70"
-                    Maximum="200"
-                    TickFrequency="5"
-                    IsSnapToTickEnabled="True"
-                    LostMouseCapture="Slider_OnInteractionComplete"
-                    PreviewMouseLeftButtonUp="Slider_OnInteractionComplete"
-                    ValueChanged="ScaleSlider_OnValueChanged"/>
-        </StackPanel>
+                            <StackPanel Margin="0,0,0,14">
+                                <DockPanel Margin="0,0,0,4">
+                                    <TextBlock Text="Opacity" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="OpacityValue" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                                <Slider x:Name="OpacitySlider"
+                                        Minimum="35"
+                                        Maximum="100"
+                                        TickFrequency="1"
+                                        IsSnapToTickEnabled="True"
+                                        LostMouseCapture="Slider_OnInteractionComplete"
+                                        PreviewMouseLeftButtonUp="Slider_OnInteractionComplete"
+                                        ValueChanged="OpacitySlider_OnValueChanged"/>
+                            </StackPanel>
 
-        <Grid Grid.Row="7" Margin="0,0,0,14">
+                            <StackPanel Margin="0,0,0,14">
+                                <DockPanel Margin="0,0,0,4">
+                                    <TextBlock Text="Background opacity" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="BackgroundOpacityValue" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                                <Slider x:Name="BackgroundOpacitySlider"
+                                        Minimum="0"
+                                        Maximum="100"
+                                        TickFrequency="1"
+                                        IsSnapToTickEnabled="True"
+                                        LostMouseCapture="Slider_OnInteractionComplete"
+                                        PreviewMouseLeftButtonUp="Slider_OnInteractionComplete"
+                                        ValueChanged="BackgroundOpacitySlider_OnValueChanged"/>
+                            </StackPanel>
+
+                            <StackPanel Margin="0,0,0,14">
+                                <DockPanel Margin="0,0,0,4">
+                                    <TextBlock Text="Overlay size" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="ScaleValue" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                                <Slider x:Name="ScaleSlider"
+                                        Minimum="70"
+                                        Maximum="200"
+                                        TickFrequency="5"
+                                        IsSnapToTickEnabled="True"
+                                        LostMouseCapture="Slider_OnInteractionComplete"
+                                        PreviewMouseLeftButtonUp="Slider_OnInteractionComplete"
+                                        ValueChanged="ScaleSlider_OnValueChanged"/>
+                            </StackPanel>
+
+                            <Grid Margin="0,0,0,14">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <CheckBox x:Name="HideCardImageCheckBox"
+                                          VerticalAlignment="Center"
+                                          Content="Hide selected card image"
+                                          Checked="HideCardImageCheckBox_OnChanged"
+                                          Unchecked="HideCardImageCheckBox_OnChanged"/>
+                                <Button Grid.Column="1"
+                                        Width="110"
+                                        Content="Reset position"
+                                        Click="ResetPositionButton_OnClick"/>
+                            </Grid>
+                        </StackPanel>
+
+                        <CheckBox x:Name="HideOverlaysWhenInactiveCheckBox"
+                                  Margin="0,0,0,14"
+                                  Content="Hide overlays when Hearthstone is not active"
+                                  Checked="HideOverlaysWhenInactiveCheckBox_OnChanged"
+                                  Unchecked="HideOverlaysWhenInactiveCheckBox_OnChanged"/>
+
+                        <TextBlock x:Name="VersionValue"
+                                   Foreground="#FF555555"
+                                   Margin="0,0,0,6"/>
+                        <TextBlock Text="Use the selected activation shortcut on the selected-card overlay to close it manually."
+                                   TextWrapping="Wrap"
+                                   Foreground="#FF555555"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="MVP Card">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="12">
+                        <CheckBox x:Name="StrongestOverlayEnabledCheckBox"
+                                  Margin="0,0,0,14"
+                                  Content="Enable MVP Card overlay"
+                                  Checked="StrongestOverlayEnabledCheckBox_OnChanged"
+                                  Unchecked="StrongestOverlayEnabledCheckBox_OnChanged"/>
+
+                        <StackPanel IsEnabled="{Binding IsChecked, ElementName=StrongestOverlayEnabledCheckBox}">
+                            <StackPanel Margin="0,0,0,14">
+                                <TextBlock Text="Metric" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                <ComboBox x:Name="StrongestMetricComboBox"
+                                          SelectionChanged="StrongestMetricComboBox_OnSelectionChanged"/>
+                            </StackPanel>
+
+                            <CheckBox x:Name="StrongestUpdateDuringCombatCheckBox"
+                                      Margin="0,0,0,14"
+                                      Content="Update during combat"
+                                      Checked="StrongestUpdateDuringCombatCheckBox_OnChanged"
+                                      Unchecked="StrongestUpdateDuringCombatCheckBox_OnChanged"/>
+
+                            <StackPanel Margin="0,0,0,14">
+                                <DockPanel Margin="0,0,0,4">
+                                    <TextBlock Text="Refresh interval, seconds" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="MvpRefreshIntervalValue" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                                <Slider x:Name="MvpRefreshIntervalSlider"
+                                        Minimum="1"
+                                        Maximum="60"
+                                        TickFrequency="1"
+                                        IsSnapToTickEnabled="True"
+                                        LostMouseCapture="Slider_OnInteractionComplete"
+                                        PreviewMouseLeftButtonUp="Slider_OnInteractionComplete"
+                                        ValueChanged="MvpRefreshIntervalSlider_OnValueChanged"/>
+                            </StackPanel>
+
+                            <CheckBox x:Name="MvpMinimumEnabledCheckBox"
+                                      Margin="0,0,0,8"
+                                      Checked="MvpMinimumEnabledCheckBox_OnChanged"
+                                      Unchecked="MvpMinimumEnabledCheckBox_OnChanged">
+                                <TextBlock Text="Only show when the selected metric exceeds a threshold"
+                                           TextWrapping="Wrap"/>
+                            </CheckBox>
+
+                            <StackPanel Margin="0,0,0,14"
+                                        IsEnabled="{Binding IsChecked, ElementName=MvpMinimumEnabledCheckBox}">
+                                <TextBlock Text="Minimum value" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                <TextBox x:Name="MvpMinimumValueTextBox"
+                                         MaxLength="13"
+                                         TextChanged="MvpMinimumValueTextBox_OnTextChanged"
+                                         LostFocus="MvpMinimumValueTextBox_OnLostFocus"
+                                         PreviewKeyDown="MvpMinimumValueTextBox_OnPreviewKeyDown"/>
+                            </StackPanel>
+
+                            <StackPanel Margin="0,0,0,14">
+                                <DockPanel Margin="0,0,0,4">
+                                    <TextBlock Text="Opacity" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="MvpOpacityValue" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                                <Slider x:Name="MvpOpacitySlider"
+                                        Minimum="35"
+                                        Maximum="100"
+                                        TickFrequency="1"
+                                        IsSnapToTickEnabled="True"
+                                        LostMouseCapture="Slider_OnInteractionComplete"
+                                        PreviewMouseLeftButtonUp="Slider_OnInteractionComplete"
+                                        ValueChanged="MvpOpacitySlider_OnValueChanged"/>
+                            </StackPanel>
+
+                            <StackPanel Margin="0,0,0,14">
+                                <DockPanel Margin="0,0,0,4">
+                                    <TextBlock Text="Background opacity" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="MvpBackgroundOpacityValue" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                                <Slider x:Name="MvpBackgroundOpacitySlider"
+                                        Minimum="0"
+                                        Maximum="100"
+                                        TickFrequency="1"
+                                        IsSnapToTickEnabled="True"
+                                        LostMouseCapture="Slider_OnInteractionComplete"
+                                        PreviewMouseLeftButtonUp="Slider_OnInteractionComplete"
+                                        ValueChanged="MvpBackgroundOpacitySlider_OnValueChanged"/>
+                            </StackPanel>
+
+                            <StackPanel Margin="0,0,0,14">
+                                <DockPanel Margin="0,0,0,4">
+                                    <TextBlock Text="Overlay size" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="MvpScaleValue" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                                <Slider x:Name="MvpScaleSlider"
+                                        Minimum="70"
+                                        Maximum="200"
+                                        TickFrequency="5"
+                                        IsSnapToTickEnabled="True"
+                                        LostMouseCapture="Slider_OnInteractionComplete"
+                                        PreviewMouseLeftButtonUp="Slider_OnInteractionComplete"
+                                        ValueChanged="MvpScaleSlider_OnValueChanged"/>
+                            </StackPanel>
+
+                            <CheckBox x:Name="MvpHideCardImageCheckBox"
+                                      Margin="0,0,0,14"
+                                      Content="Hide MVP card image"
+                                      Checked="MvpHideCardImageCheckBox_OnChanged"
+                                      Unchecked="MvpHideCardImageCheckBox_OnChanged"/>
+
+                            <CheckBox x:Name="MvpShowLabelCheckBox"
+                                      Margin="0,0,0,14"
+                                      Content="Show MVP label"
+                                      Checked="MvpShowLabelCheckBox_OnChanged"
+                                      Unchecked="MvpShowLabelCheckBox_OnChanged"/>
+
+                            <CheckBox x:Name="MvpChangeAnimationCheckBox"
+                                      Margin="0,0,0,14"
+                                      Content="Animate MVP changes"
+                                      Checked="MvpChangeAnimationCheckBox_OnChanged"
+                                      Unchecked="MvpChangeAnimationCheckBox_OnChanged"/>
+
+                            <Button Width="170"
+                                    HorizontalAlignment="Left"
+                                    Content="Reset MVP position"
+                                    Click="ResetStrongestPositionButton_OnClick"/>
+
+                            <TextBlock Margin="0,14,0,0"
+                                       Text="Use the selected activation shortcut on the MVP Card overlay to refresh it immediately."
+                                       TextWrapping="Wrap"
+                                       Foreground="#FF555555"/>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+
+        <Grid Grid.Row="1" Margin="0,12,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <CheckBox x:Name="HideCardImageCheckBox"
-                      VerticalAlignment="Center"
-                      Content="Hide card image"
-                      Checked="HideCardImageCheckBox_OnChanged"
-                      Unchecked="HideCardImageCheckBox_OnChanged"/>
+            <Button Width="130"
+                    HorizontalAlignment="Left"
+                    Content="Reset all settings"
+                    Click="ResetAllSettingsButton_OnClick"/>
             <Button Grid.Column="1"
-                    Width="110"
-                    Content="Reset position"
-                    Click="ResetPositionButton_OnClick"/>
+                    Width="90"
+                    HorizontalAlignment="Right"
+                    Content="Close"
+                    Click="CloseButton_OnClick"/>
         </Grid>
-
-        <StackPanel Grid.Row="8" Margin="0,0,0,14" VerticalAlignment="Bottom">
-            <TextBlock x:Name="VersionValue"
-                       Foreground="#FF555555"
-                       Margin="0,0,0,6"/>
-            <TextBlock Text="Use the selected activation shortcut on the displayed overlay to close it manually."
-                       TextWrapping="Wrap"
-                       Foreground="#FF555555"/>
-        </StackPanel>
-
-                <Button Grid.Row="9"
-                        Width="90"
-                        HorizontalAlignment="Right"
-                        Content="Close"
-                        Click="CloseButton_OnClick"/>
-            </Grid>
-        </ScrollViewer>
     </Grid>
 </Window>

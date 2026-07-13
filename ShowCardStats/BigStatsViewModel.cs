@@ -12,6 +12,7 @@ namespace ShowCardStats
 	public sealed class BigStatsViewModel : INotifyPropertyChanged, IDisposable
 	{
 		private ImageSource? _cardImage;
+		private string _overlayLabel = string.Empty;
 		private string _cardName = "Unknown";
 		private string _attack = "Unknown";
 		private string _health = "Unknown";
@@ -36,6 +37,18 @@ namespace ShowCardStats
 			get => _cardImage;
 			private set => SetField(ref _cardImage, value);
 		}
+
+		public string OverlayLabel
+		{
+			get => _overlayLabel;
+			set
+			{
+				if(SetField(ref _overlayLabel, value ?? string.Empty))
+					OnPropertyChanged(nameof(OverlayLabelVisibility));
+			}
+		}
+
+		public Visibility OverlayLabelVisibility => string.IsNullOrEmpty(OverlayLabel) ? Visibility.Collapsed : Visibility.Visible;
 
 		public string CardName
 		{

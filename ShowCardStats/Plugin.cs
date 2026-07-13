@@ -14,32 +14,55 @@ namespace ShowCardStats
 		private const int VkControl = 0x11;
 		private const int VkShift = 0x10;
 		private const int VkMenu = 0x12;
+		private static readonly TimeSpan StrongestInitialRefreshDelay = TimeSpan.FromMilliseconds(750);
 		private readonly BattlegroundsEntityResolver _battlegroundsResolver = new BattlegroundsEntityResolver();
+		private readonly StrongestMinionResolver _strongestResolver = new StrongestMinionResolver();
 		private PluginSettings _settings = new PluginSettings();
 		private BigStatsViewModel? _viewModel;
+		private BigStatsViewModel? _strongestViewModel;
 		private BigStatsOverlayWindow? _window;
+		private BigStatsOverlayWindow? _strongestWindow;
 		private SettingsWindow? _settingsWindow;
 		private DispatcherTimer? _activationTimer;
 		private DispatcherTimer? _autoCloseTimer;
+		private DispatcherTimer? _strongestRefreshTimer;
+		private DispatcherTimer? _strongestInitialRefreshTimer;
 		private MenuItem? _menuItem;
 		private bool _loaded;
 		private bool _activationButtonWasDown;
-		private bool _hiddenBecauseHearthstoneInactive;
+		private bool _selectedHiddenBecauseHearthstoneInactive;
+		private bool _strongestHiddenBecauseHearthstoneInactive;
+		private bool _strongestHasStats;
+		private bool? _lastCombatPhase;
+		private ResolvedStats? _lastStrongestStats;
+		private ResolvedStats? _combatBestStats;
+		private string _combatBestMetric = PluginSettings.StrongestMetricCombined;
+		private string _appliedStrongestMetric = PluginSettings.StrongestMetricCombined;
+		private bool _appliedStrongestUpdateDuringCombat;
+		private double _appliedStrongestRefreshSeconds = 10;
+		private bool _appliedStrongestMinimumEnabled;
+		private long _appliedStrongestMinimumValue;
 
 		public string Name => "ShowCardStats";
-		public string Description => "Shows a movable Battlegrounds minion stats overlay with a configurable mouse shortcut.";
+		public string Description => "Shows movable Battlegrounds minion stat overlays with a configurable mouse shortcut.";
 		public string ButtonText => "Options";
 		public string Author => "Local";
-		public Version Version => new Version(1, 5);
+		public Version Version => new Version(2, 0);
 		public MenuItem MenuItem => _menuItem ??= BuildMenu();
 
 		public void OnLoad()
 		{
 			_settings = PluginSettings.Load();
 			_viewModel = new BigStatsViewModel { FontSize = _settings.FontSize, Scale = _settings.Scale };
+			_strongestViewModel = new BigStatsViewModel { FontSize = _settings.FontSize, Scale = _settings.StrongestScale, OverlayLabel = "MVP" };
 			_menuItem = BuildMenu();
 			_loaded = true;
-			InvokeOnUi(StartActivationPolling);
+			InvokeOnUi(() =>
+			{
+				StartActivationPolling();
+				ApplySettingsToOverlays();
+				ApplyStrongestRefreshSettings(forceRefresh: true);
+			});
 			Diagnostics.Info("Loaded.");
 		}
 
@@ -47,13 +70,22 @@ namespace ShowCardStats
 		{
 			_loaded = false;
 			_activationButtonWasDown = false;
-			_hiddenBecauseHearthstoneInactive = false;
+			_selectedHiddenBecauseHearthstoneInactive = false;
+			_strongestHiddenBecauseHearthstoneInactive = false;
+			_strongestHasStats = false;
+			_lastStrongestStats = null;
+			_combatBestStats = null;
+			_lastCombatPhase = null;
 			var viewModel = _viewModel;
+			var strongestViewModel = _strongestViewModel;
 			_viewModel = null;
+			_strongestViewModel = null;
 			InvokeOnUi(() =>
 			{
 				StopActivationPolling();
 				StopAutoCloseTimer();
+				StopStrongestRefreshTimer();
+				StopStrongestInitialRefreshTimer();
 				var window = _window;
 				_window = null;
 				if(window != null)
@@ -61,12 +93,20 @@ namespace ShowCardStats
 					window.SavePosition();
 					window.ClosePermanently();
 				}
+				var strongestWindow = _strongestWindow;
+				_strongestWindow = null;
+				if(strongestWindow != null)
+				{
+					strongestWindow.SavePosition();
+					strongestWindow.ClosePermanently();
+				}
 				if(_settingsWindow != null)
 				{
 					_settingsWindow.Close();
 					_settingsWindow = null;
 				}
 				viewModel?.Dispose();
+				strongestViewModel?.Dispose();
 			});
 			_settings.Save();
 			Diagnostics.Info("Unloaded.");
@@ -85,9 +125,11 @@ namespace ShowCardStats
 			var game = Core.Game;
 			if(game == null || game.IsInMenu || !game.IsBattlegroundsMatch)
 			{
-				HideOverlay();
+				HideAllOverlays();
 				return;
 			}
+
+			UpdateStrongestPhaseState(game.IsBattlegroundsCombatPhase);
 
 			var hearthstoneWindow = User32.GetHearthstoneWindow();
 			if(hearthstoneWindow == IntPtr.Zero)
@@ -98,6 +140,11 @@ namespace ShowCardStats
 
 			if(!User32.IsHearthstoneInForeground())
 			{
+				if(!_settings.HideOverlaysWhenHearthstoneInactive)
+				{
+					RestoreOverlaysAfterHearthstoneReturns();
+					return;
+				}
 				if(IsOverlayBeingInteractedWith())
 				{
 					_activationButtonWasDown = false;
@@ -106,7 +153,7 @@ namespace ShowCardStats
 				HideOverlayForInactiveHearthstone(restoreOnReturn: true);
 				return;
 			}
-			RestoreOverlayAfterHearthstoneReturns();
+			RestoreOverlaysAfterHearthstoneReturns();
 		}
 
 		private void StartActivationPolling()
@@ -137,7 +184,7 @@ namespace ShowCardStats
 			                  && User32.GetHearthstoneWindow() != IntPtr.Zero
 			                  && User32.IsHearthstoneInForeground();
 			var isDown = canActivate && (GetAsyncKeyState(GetActivationVirtualKey()) & 0x8000) != 0;
-			if(isDown && !_activationButtonWasDown && IsActivationModifierDown())
+			if(isDown && !_activationButtonWasDown && IsActivationModifierDown() && !IsOverlayBeingInteractedWith())
 				SafeTryShowStatsFromRightClick();
 			_activationButtonWasDown = isDown;
 		}
@@ -149,10 +196,6 @@ namespace ShowCardStats
 			toggle.Click += (_, __) => ToggleOverlay();
 			root.Items.Add(toggle);
 
-			var reset = new MenuItem { Header = "Reset position" };
-			reset.Click += (_, __) => ResetPosition();
-			root.Items.Add(reset);
-
 			var options = new MenuItem { Header = "Options" };
 			options.Click += (_, __) => ShowOptions();
 			root.Items.Add(options);
@@ -162,6 +205,8 @@ namespace ShowCardStats
 
 		private void TryShowStatsFromRightClick()
 		{
+			if(!_settings.SelectedCardOverlayEnabled)
+				return;
 			if(_battlegroundsResolver.TryResolve(out var stats) && stats != null)
 				ShowStats(stats);
 		}
@@ -180,10 +225,14 @@ namespace ShowCardStats
 
 		private void ShowStats(ResolvedStats stats)
 		{
+			if(!_settings.SelectedCardOverlayEnabled)
+				return;
 			Application.Current.Dispatcher.Invoke(() =>
 			{
+				if(!_settings.SelectedCardOverlayEnabled)
+					return;
 				EnsureWindow();
-				ApplySettingsToOverlay();
+				ApplySettingsToOverlays();
 				_viewModel!.Update(stats, _settings.NumberSeparator, !_settings.HideCardImage);
 				ShowOverlayWindow(_window!);
 				RestartAutoCloseTimer();
@@ -194,7 +243,14 @@ namespace ShowCardStats
 		{
 			if(_window != null)
 				return;
-			var window = new BigStatsOverlayWindow(_viewModel!, _settings, HideOverlayByUser, IsActivationMouseButton, IsActivationModifierDown);
+			var window = new BigStatsOverlayWindow(
+				_viewModel!,
+				_settings,
+				useStrongestPosition: false,
+				HideOverlayByUser,
+				HideOverlayByUser,
+				IsActivationMouseButton,
+				IsActivationModifierDown);
 			window.Closed += (_, __) =>
 			{
 				StopAutoCloseTimer();
@@ -202,11 +258,37 @@ namespace ShowCardStats
 					_window = null;
 			};
 			_window = window;
-			ApplySettingsToOverlay();
+			ApplySettingsToOverlays();
+		}
+
+		private void EnsureStrongestWindow()
+		{
+			if(_strongestWindow != null)
+				return;
+			var window = new BigStatsOverlayWindow(
+				_strongestViewModel!,
+				_settings,
+				useStrongestPosition: true,
+				RefreshStrongestByUser,
+				HideStrongestByUser,
+				IsActivationMouseButton,
+				IsActivationModifierDown);
+			window.Closed += (_, __) =>
+			{
+				if(ReferenceEquals(_strongestWindow, window))
+					_strongestWindow = null;
+			};
+			_strongestWindow = window;
+			ApplySettingsToOverlays();
 		}
 
 		private void ToggleOverlay()
 		{
+			if(!_settings.SelectedCardOverlayEnabled)
+			{
+				HideSelectedCardOverlayForSetting();
+				return;
+			}
 			Application.Current.Dispatcher.Invoke(() =>
 			{
 				EnsureWindow();
@@ -217,7 +299,7 @@ namespace ShowCardStats
 				}
 				else
 				{
-					ApplySettingsToOverlay();
+					ApplySettingsToOverlays();
 					ShowOverlayWindow(_window);
 					RestartAutoCloseTimer();
 				}
@@ -253,6 +335,23 @@ namespace ShowCardStats
 			});
 		}
 
+		private void ResetStrongestPosition()
+		{
+			Application.Current.Dispatcher.Invoke(() =>
+			{
+				_settings.StrongestLeft = 360;
+				_settings.StrongestTop = 120;
+				if(_strongestWindow != null)
+				{
+					_strongestWindow.Left = _settings.StrongestLeft;
+					_strongestWindow.Top = _settings.StrongestTop;
+					_strongestWindow.SavePosition();
+				}
+				else
+					_settings.Save();
+			});
+		}
+
 		private void ShowOptions()
 		{
 			Application.Current.Dispatcher.Invoke(() =>
@@ -262,7 +361,12 @@ namespace ShowCardStats
 					_settingsWindow.Activate();
 					return;
 				}
-				_settingsWindow = new SettingsWindow(_settings, ApplySettingsFromOptions, ResetPosition);
+				_settingsWindow = new SettingsWindow(
+					_settings,
+					ApplySettingsFromOptions,
+					ResetPosition,
+					ResetStrongestPosition,
+					ResetAllPositions);
 				var mainWindow = Application.Current.MainWindow;
 				if(mainWindow != null && mainWindow != _settingsWindow && mainWindow.IsLoaded && mainWindow.IsVisible)
 					_settingsWindow.Owner = mainWindow;
@@ -271,7 +375,7 @@ namespace ShowCardStats
 			});
 		}
 
-		private void ApplySettingsToOverlay()
+		private void ApplySettingsToOverlays()
 		{
 			_settings.Normalize();
 			if(_viewModel != null)
@@ -281,17 +385,349 @@ namespace ShowCardStats
 				_viewModel.ShowCardImage = !_settings.HideCardImage;
 				_viewModel.NumberSeparator = _settings.NumberSeparator;
 			}
+			if(_strongestViewModel != null)
+			{
+				_strongestViewModel.OverlayLabel = _settings.StrongestShowLabel ? "MVP" : string.Empty;
+				_strongestViewModel.FontSize = _settings.FontSize;
+				_strongestViewModel.Scale = _settings.StrongestScale;
+				_strongestViewModel.ShowCardImage = !_settings.StrongestHideCardImage;
+				_strongestViewModel.NumberSeparator = _settings.NumberSeparator;
+			}
 			if(_window != null)
+			{
 				_window.Opacity = _settings.Opacity;
+				_window.PositionLocked = _settings.LockOverlayPositions;
+			}
+			if(_strongestWindow != null)
+			{
+				_strongestWindow.Opacity = _settings.StrongestOpacity;
+				_strongestWindow.PositionLocked = _settings.LockOverlayPositions;
+			}
 			if(_viewModel != null)
 				_viewModel.BackgroundOpacity = _settings.BackgroundOpacity;
+			if(_strongestViewModel != null)
+				_strongestViewModel.BackgroundOpacity = _settings.StrongestBackgroundOpacity;
+		}
+
+		private void ResetAllPositions()
+		{
+			InvokeOnUi(() =>
+			{
+				if(_window != null)
+				{
+					_window.Left = _settings.Left;
+					_window.Top = _settings.Top;
+				}
+				if(_strongestWindow != null)
+				{
+					_strongestWindow.Left = _settings.StrongestLeft;
+					_strongestWindow.Top = _settings.StrongestTop;
+				}
+			});
 		}
 
 		private void ApplySettingsFromOptions()
 		{
-			ApplySettingsToOverlay();
+			ApplySettingsToOverlays();
+			if(!_settings.SelectedCardOverlayEnabled)
+				HideSelectedCardOverlayForSetting();
+			ApplyStrongestRefreshSettings(forceRefresh: false);
+			if(!_settings.HideOverlaysWhenHearthstoneInactive)
+				RestoreOverlaysAfterHearthstoneReturns();
 			if(_window?.IsVisible == true)
 				RestartAutoCloseTimer();
+		}
+
+		private void ApplyStrongestRefreshSettings(bool forceRefresh)
+		{
+			_settings.Normalize();
+			var metricChanged = !string.Equals(_appliedStrongestMetric, _settings.StrongestMetric, StringComparison.Ordinal);
+			var combatSettingChanged = _appliedStrongestUpdateDuringCombat != _settings.StrongestUpdateDuringCombat;
+			var refreshIntervalChanged = Math.Abs(_appliedStrongestRefreshSeconds - _settings.StrongestRefreshSeconds) > 0.001;
+			var thresholdChanged = _appliedStrongestMinimumEnabled != _settings.StrongestMinimumEnabled
+			                       || _appliedStrongestMinimumValue != _settings.StrongestMinimumValue;
+			if(metricChanged)
+			{
+				_combatBestStats = null;
+				_combatBestMetric = _settings.StrongestMetric;
+			}
+			_appliedStrongestMetric = _settings.StrongestMetric;
+			_appliedStrongestUpdateDuringCombat = _settings.StrongestUpdateDuringCombat;
+			_appliedStrongestRefreshSeconds = _settings.StrongestRefreshSeconds;
+			_appliedStrongestMinimumEnabled = _settings.StrongestMinimumEnabled;
+			_appliedStrongestMinimumValue = _settings.StrongestMinimumValue;
+
+			if(!_settings.StrongestOverlayEnabled)
+			{
+				StopStrongestRefreshTimer();
+				StopStrongestInitialRefreshTimer();
+				_lastCombatPhase = null;
+				HideStrongestOverlay(clearStats: true);
+				return;
+			}
+			if(thresholdChanged && _lastStrongestStats != null && !MeetsStrongestThreshold(_lastStrongestStats))
+				HideStrongestOverlay(clearStats: true);
+
+			if(_strongestRefreshTimer == null || refreshIntervalChanged)
+				StartStrongestRefreshTimer();
+			var game = Core.Game;
+			var canRefreshAfterCombatSettingChange = combatSettingChanged
+			                                         && _settings.StrongestUpdateDuringCombat
+			                                         && game?.IsBattlegroundsCombatPhase == true;
+			if(forceRefresh || metricChanged || thresholdChanged || canRefreshAfterCombatSettingChange)
+				ScheduleStrongestInitialRefresh();
+		}
+
+		private void UpdateStrongestPhaseState(bool isCombatPhase)
+		{
+			if(!_settings.StrongestOverlayEnabled)
+			{
+				_lastCombatPhase = null;
+				return;
+			}
+			if(_lastCombatPhase == isCombatPhase)
+				return;
+			_lastCombatPhase = isCombatPhase;
+			if(isCombatPhase)
+			{
+				_combatBestMetric = _settings.StrongestMetric;
+				_combatBestStats = _lastStrongestStats;
+			}
+			else
+				_combatBestStats = null;
+			if(!isCombatPhase || _settings.StrongestUpdateDuringCombat)
+				ScheduleStrongestInitialRefresh();
+		}
+
+		private void StartStrongestRefreshTimer()
+		{
+			StopStrongestRefreshTimer();
+			if(!_loaded || !_settings.StrongestOverlayEnabled)
+				return;
+			_strongestRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(_settings.StrongestRefreshSeconds) };
+			_strongestRefreshTimer.Tick += StrongestRefreshTimerOnTick;
+			_strongestRefreshTimer.Start();
+		}
+
+		private void RestartStrongestRefreshTimer()
+		{
+			if(!_settings.StrongestOverlayEnabled)
+				return;
+			StartStrongestRefreshTimer();
+		}
+
+		private void StopStrongestRefreshTimer()
+		{
+			if(_strongestRefreshTimer == null)
+				return;
+			_strongestRefreshTimer.Stop();
+			_strongestRefreshTimer.Tick -= StrongestRefreshTimerOnTick;
+			_strongestRefreshTimer = null;
+		}
+
+		private void StrongestRefreshTimerOnTick(object? sender, EventArgs e)
+		{
+			SafeTryRefreshStrongest(manual: false);
+		}
+
+		private void ScheduleStrongestInitialRefresh(bool isRetry = false)
+		{
+			InvokeOnUi(() =>
+			{
+				StopStrongestInitialRefreshTimer();
+				if(!_loaded || !_settings.StrongestOverlayEnabled)
+					return;
+				_strongestInitialRefreshTimer = new DispatcherTimer
+				{
+					Interval = isRetry ? TimeSpan.FromSeconds(1) : StrongestInitialRefreshDelay,
+				};
+				_strongestInitialRefreshTimer.Tick += (_, __) =>
+				{
+					StopStrongestInitialRefreshTimer();
+					var refreshed = SafeTryRefreshStrongest(manual: false);
+					if(!refreshed && !isRetry && CanAutomaticallyRefreshStrongest())
+						ScheduleStrongestInitialRefresh(isRetry: true);
+					else
+						RestartStrongestRefreshTimer();
+				};
+				_strongestInitialRefreshTimer.Start();
+			});
+		}
+
+		private void StopStrongestInitialRefreshTimer()
+		{
+			if(_strongestInitialRefreshTimer == null)
+				return;
+			_strongestInitialRefreshTimer.Stop();
+			_strongestInitialRefreshTimer = null;
+		}
+
+		private bool CanAutomaticallyRefreshStrongest()
+		{
+			var game = Core.Game;
+			return _loaded
+			       && game != null
+			       && StrongestRefreshPolicy.CanRefreshAutomatically(
+				       _settings.StrongestOverlayEnabled,
+				       game.IsBattlegroundsMatch,
+				       game.IsInMenu,
+				       game.IsBattlegroundsCombatPhase,
+				       _settings.StrongestUpdateDuringCombat);
+		}
+
+		private bool SafeTryRefreshStrongest(bool manual)
+		{
+			try
+			{
+				return TryRefreshStrongest(manual);
+			}
+			catch(Exception ex)
+			{
+				Diagnostics.Warn("Strongest minion refresh failed: " + ex);
+				return false;
+			}
+		}
+
+		private bool TryRefreshStrongest(bool manual)
+		{
+			if(!_loaded || !_settings.StrongestOverlayEnabled)
+				return false;
+			var game = Core.Game;
+			if(game == null || game.IsInMenu || !game.IsBattlegroundsMatch)
+				return false;
+			if(!manual && !StrongestRefreshPolicy.CanRefreshAutomatically(
+				   _settings.StrongestOverlayEnabled,
+				   game.IsBattlegroundsMatch,
+				   game.IsInMenu,
+				   game.IsBattlegroundsCombatPhase,
+				   _settings.StrongestUpdateDuringCombat))
+				return false;
+			if(!_strongestResolver.TryResolve(_settings.StrongestMetric, out var stats) || stats == null)
+			{
+				if(game.IsBattlegroundsCombatPhase
+				   && _combatBestStats != null
+				   && MeetsStrongestThreshold(_combatBestStats))
+				{
+					ShowStrongestStats(_combatBestStats);
+					return true;
+				}
+				if(manual && _lastStrongestStats != null)
+					return false;
+				HideStrongestOverlay(clearStats: true);
+				return false;
+			}
+			if(game.IsBattlegroundsCombatPhase)
+				stats = RememberCombatBest(stats);
+			if(!MeetsStrongestThreshold(stats))
+			{
+				HideStrongestOverlay(clearStats: true);
+				return false;
+			}
+
+			ShowStrongestStats(stats);
+			return true;
+		}
+
+		private bool MeetsStrongestThreshold(ResolvedStats stats)
+		{
+			return !_settings.StrongestMinimumEnabled
+			       || StrongestThresholdPolicy.IsExceeded(
+				       stats.Attack,
+				       stats.Health,
+				       _settings.StrongestMetric,
+				       _settings.StrongestMinimumValue);
+		}
+
+		private ResolvedStats RememberCombatBest(ResolvedStats current)
+		{
+			if(!string.Equals(_combatBestMetric, _settings.StrongestMetric, StringComparison.Ordinal))
+			{
+				_combatBestMetric = _settings.StrongestMetric;
+				_combatBestStats = null;
+			}
+			if(_combatBestStats == null)
+			{
+				_combatBestStats = current;
+				return current;
+			}
+
+			if(MvpCombatMemory.ShouldReplace(
+				   new MinionStatsCandidate(_combatBestStats.Attack, _combatBestStats.Health),
+				   new MinionStatsCandidate(current.Attack, current.Health),
+				   _settings.StrongestMetric))
+				_combatBestStats = current;
+			return _combatBestStats;
+		}
+
+		private void ShowStrongestStats(ResolvedStats stats)
+		{
+			InvokeOnUi(() =>
+			{
+				var previous = _lastStrongestStats;
+				var animateChange = _settings.StrongestChangeAnimationEnabled
+				                    && previous != null
+				                    && StrongestChangeDetector.HasChanged(
+					                    previous.CardId,
+					                    previous.Attack,
+					                    previous.Health,
+					                    stats.CardId,
+					                    stats.Attack,
+					                    stats.Health);
+				EnsureStrongestWindow();
+				ApplySettingsToOverlays();
+				_strongestViewModel!.Update(stats, _settings.NumberSeparator, !_settings.StrongestHideCardImage);
+				_strongestHasStats = true;
+				_lastStrongestStats = stats;
+				if(User32.GetHearthstoneWindow() != IntPtr.Zero
+				   && (User32.IsHearthstoneInForeground() || !_settings.HideOverlaysWhenHearthstoneInactive))
+				{
+					ShowOverlayWindow(_strongestWindow!);
+					if(animateChange)
+						_strongestWindow!.PlayMvpChangedAnimation();
+					_strongestHiddenBecauseHearthstoneInactive = false;
+				}
+				else
+					_strongestHiddenBecauseHearthstoneInactive = true;
+			});
+		}
+
+		private void RefreshStrongestByUser()
+		{
+			_activationButtonWasDown = true;
+			_strongestWindow?.PlayRefreshAnimation();
+			SafeTryRefreshStrongest(manual: true);
+			RestartStrongestRefreshTimer();
+		}
+
+		private void HideStrongestByUser()
+		{
+			InvokeOnUi(() =>
+			{
+				_strongestHiddenBecauseHearthstoneInactive = false;
+				_activationButtonWasDown = true;
+				if(_strongestWindow?.IsVisible != true)
+					return;
+				_strongestWindow.Hide();
+				_strongestWindow.SavePosition();
+			});
+		}
+
+		private void HideStrongestOverlay(bool clearStats)
+		{
+			if(clearStats)
+			{
+				_strongestHasStats = false;
+				_lastStrongestStats = null;
+				_combatBestStats = null;
+			}
+			_strongestHiddenBecauseHearthstoneInactive = false;
+			InvokeOnUi(() =>
+			{
+				if(_strongestWindow?.IsVisible != true)
+					return;
+				_strongestWindow.Hide();
+				_strongestWindow.SavePosition();
+			});
 		}
 
 		private void RestartAutoCloseTimer()
@@ -321,12 +757,9 @@ namespace ShowCardStats
 			_autoCloseTimer = null;
 		}
 
-		private void HideOverlay()
+		private void HideSelectedCardOverlayForSetting()
 		{
-			if(!_loaded)
-				return;
-			_hiddenBecauseHearthstoneInactive = false;
-			_activationButtonWasDown = false;
+			_selectedHiddenBecauseHearthstoneInactive = false;
 			InvokeOnUi(() =>
 			{
 				StopAutoCloseTimer();
@@ -337,11 +770,39 @@ namespace ShowCardStats
 			});
 		}
 
+		private void HideAllOverlays()
+		{
+			if(!_loaded)
+				return;
+			_selectedHiddenBecauseHearthstoneInactive = false;
+			_strongestHiddenBecauseHearthstoneInactive = false;
+			_strongestHasStats = false;
+			_lastStrongestStats = null;
+			_combatBestStats = null;
+			_lastCombatPhase = null;
+			_activationButtonWasDown = false;
+			InvokeOnUi(() =>
+			{
+				StopAutoCloseTimer();
+				StopStrongestInitialRefreshTimer();
+				if(_window?.IsVisible == true)
+				{
+					_window.Hide();
+					_window.SavePosition();
+				}
+				if(_strongestWindow?.IsVisible == true)
+				{
+					_strongestWindow.Hide();
+					_strongestWindow.SavePosition();
+				}
+			});
+		}
+
 		private void HideOverlayByUser()
 		{
 			InvokeOnUi(() =>
 			{
-				_hiddenBecauseHearthstoneInactive = false;
+				_selectedHiddenBecauseHearthstoneInactive = false;
 				_activationButtonWasDown = true;
 				StopAutoCloseTimer();
 				if(_window == null)
@@ -356,40 +817,63 @@ namespace ShowCardStats
 			_activationButtonWasDown = false;
 			InvokeOnUi(() =>
 			{
-				if(_window?.IsVisible != true)
-					return;
-				StopAutoCloseTimer();
-				_window.Hide();
-				_hiddenBecauseHearthstoneInactive = restoreOnReturn;
+				if(_window?.IsVisible == true)
+				{
+					StopAutoCloseTimer();
+					_window.Hide();
+					_selectedHiddenBecauseHearthstoneInactive = restoreOnReturn;
+				}
+				if(_strongestWindow?.IsVisible == true)
+				{
+					_strongestWindow.Hide();
+					_strongestHiddenBecauseHearthstoneInactive = restoreOnReturn;
+				}
 			});
 			if(!restoreOnReturn)
-				_hiddenBecauseHearthstoneInactive = false;
+			{
+				_selectedHiddenBecauseHearthstoneInactive = false;
+				_strongestHiddenBecauseHearthstoneInactive = false;
+			}
 		}
 
-		private void RestoreOverlayAfterHearthstoneReturns()
+		private void RestoreOverlaysAfterHearthstoneReturns()
 		{
-			if(!_hiddenBecauseHearthstoneInactive)
+			if(!_selectedHiddenBecauseHearthstoneInactive && !_strongestHiddenBecauseHearthstoneInactive)
 				return;
 			var game = Core.Game;
 			if(game == null || game.IsInMenu || !game.IsBattlegroundsMatch)
 			{
-				_hiddenBecauseHearthstoneInactive = false;
+				_selectedHiddenBecauseHearthstoneInactive = false;
+				_strongestHiddenBecauseHearthstoneInactive = false;
 				return;
 			}
 			InvokeOnUi(() =>
 			{
-				if(_window == null)
-					return;
-				ApplySettingsToOverlay();
-				ShowOverlayWindow(_window);
-				RestartAutoCloseTimer();
+				ApplySettingsToOverlays();
+				if(_selectedHiddenBecauseHearthstoneInactive
+				   && _settings.SelectedCardOverlayEnabled
+				   && _window != null)
+				{
+					ShowOverlayWindow(_window);
+					RestartAutoCloseTimer();
+				}
+				if(_strongestHiddenBecauseHearthstoneInactive
+				   && _settings.StrongestOverlayEnabled
+				   && _strongestHasStats
+				   && _strongestWindow != null)
+					ShowOverlayWindow(_strongestWindow);
 			});
-			_hiddenBecauseHearthstoneInactive = false;
+			_selectedHiddenBecauseHearthstoneInactive = false;
+			_strongestHiddenBecauseHearthstoneInactive = false;
 		}
 
 		private bool IsOverlayBeingInteractedWith()
 		{
-			var window = _window;
+			return IsWindowBeingInteractedWith(_window) || IsWindowBeingInteractedWith(_strongestWindow);
+		}
+
+		private static bool IsWindowBeingInteractedWith(Window? window)
+		{
 			if(window == null || !window.IsVisible)
 				return false;
 			try

@@ -2,13 +2,13 @@
 
 ShowCardStats helps you read a Battlegrounds minion's attack and health when the numbers overlap on the Hearthstone board.
 
-ShowCardStats is a plugin for [Hearthstone Deck Tracker](https://github.com/HearthSim/Hearthstone-Deck-Tracker) that shows large Battlegrounds minion stats in a separate movable overlay.
+ShowCardStats is a plugin for [Hearthstone Deck Tracker](https://github.com/HearthSim/Hearthstone-Deck-Tracker) that shows large Battlegrounds minion stats in movable overlays.
 
 It is intended for the Windows version of HDT.
 
 ![ShowCardStats in game](images/screenshot_game.PNG)
 
-![ShowCardStats options](images/screenshot_option_1.41.PNG)
+![ShowCardStats options](images/screenshot_option2.jpg)
 
 ## Features
 
@@ -24,6 +24,10 @@ It is intended for the Windows version of HDT.
 * Configurable activation mouse button and modifier key
 * Optional compact mode without the card image
 * Right-click by default; use the selected activation shortcut on the displayed overlay to close it manually
+* Optional MVP Card overlay for automatically showing the strongest minion on your board
+* MVP selection by highest attack, highest health, or combined stats
+* Automatic, manual, and optional combat MVP updates
+* Separate appearance and position settings for the selected-card and MVP overlays
 
 ## How to use
 
@@ -39,15 +43,33 @@ ShowCardStats will open a small overlay with:
 
 To close the overlay immediately, use the selected activation shortcut on the displayed overlay.
 
+## MVP Card
+
+MVP Card is a separate optional overlay that automatically shows the strongest minion on your board. It can be used together with the selected-card overlay, or on its own when the selected-card overlay is disabled.
+
+Choose how the strongest minion is selected:
+
+* highest attack
+* highest health
+* highest combined attack and health
+
+MVP Card can refresh automatically at the start of a turn and on a configurable timer. Use the activation shortcut on the MVP overlay to scan the board and refresh it immediately.
+
+Combat updates are optional. When enabled, ShowCardStats remembers the highest stats seen during the fight so that damage and minion deaths do not replace the best result with a weaker one.
+
+The MVP overlay has its own opacity, background opacity, size, card image, position, position lock, and change-animation settings. You can also require a minimum selected stat before an MVP is shown.
+
+![MVP Card overlay](images/mvp_animation_1.gif)
+
 ## Why portraits are used instead of full card images
 
 ShowCardStats uses the card data and images that HDT can safely provide to plugins.
 
 In some Battlegrounds situations, the full card image is not available to the plugin right away. HDT may still be loading it, or the image may only be available through HDT UI systems that are not exposed as stable plugin data.
 
-Portraits are more reliable for this plugin. They load consistently and avoid blank cards or a permanent `Loading` placeholder.
+Portraits are more reliable for this plugin, so the correct portrait is shown first. ShowCardStats then tries to load the full card image in the background and replaces the portrait when that image becomes available.
 
-This is not a ShowCardStats bug. It is a limitation of what HDT can safely and reliably expose to plugins. Forcing full card images would require unreliable workarounds and could make the overlay slower or less stable.
+If the full card image is not available, the correct portrait remains visible. This is not a ShowCardStats bug. It is a limitation of what HDT can safely and reliably expose to plugins.
 
 ## Why Last 5 Warbands is not supported
 
@@ -67,7 +89,7 @@ Open:
 
 `Options -> Tracker -> Plugins -> ShowCardStats -> Settings`
 
-Available settings:
+General settings include:
 
 * Auto-close time
 * Overlay opacity
@@ -76,9 +98,23 @@ Available settings:
 * Activation mouse button
 * Activation modifier key
 * Hide card image
-* Reset overlay position
+* Enable or disable the selected-card overlay
+* Keep overlays visible while another application is active
+* Lock overlay positions
 
-You can move the overlay by dragging it.
+MVP Card settings include:
+
+* Enable or disable the MVP overlay
+* Selection mode
+* Automatic refresh interval
+* Optional updates during combat
+* Minimum stat requirement
+* MVP label visibility
+* MVP change animation
+* Independent overlay opacity, background opacity, size, and card image settings
+* Reset MVP position
+
+You can move unlocked overlays by dragging them.
 
 ## Installation
 

@@ -7,12 +7,16 @@ namespace ShowCardStats
 {
 	public sealed class PluginSettings
 	{
-		private const int CurrentSettingsVersion = 1410;
+		private const int CurrentSettingsVersion = 1506;
+		public const long MaximumDisplayedStat = 2147483647L;
 		private static readonly object SaveSync = new object();
 		public const string SeparatorNone = "None";
 		public const string SeparatorDot = "Dot";
 		public const string SeparatorComma = "Comma";
 		public const string SeparatorSpace = "Space";
+		public const string StrongestMetricAttack = "Attack";
+		public const string StrongestMetricHealth = "Health";
+		public const string StrongestMetricCombined = "Combined";
 
 		public int SettingsVersion { get; set; }
 		public double Left { get; set; } = 120;
@@ -25,7 +29,58 @@ namespace ShowCardStats
 		public string ActivationMouseButton { get; set; } = "Right";
 		public string ActivationModifierKey { get; set; } = "None";
 		public string NumberSeparator { get; set; } = SeparatorNone;
+		public bool SelectedCardOverlayEnabled { get; set; } = true;
+		public bool LockOverlayPositions { get; set; }
 		public bool HideCardImage { get; set; }
+		public bool HideOverlaysWhenHearthstoneInactive { get; set; } = true;
+		public bool StrongestOverlayEnabled { get; set; }
+		public string StrongestMetric { get; set; } = StrongestMetricCombined;
+		public bool StrongestUpdateDuringCombat { get; set; }
+		public double StrongestRefreshSeconds { get; set; } = 10;
+		public bool StrongestMinimumEnabled { get; set; }
+		public long StrongestMinimumValue { get; set; }
+		public double StrongestLeft { get; set; } = 360;
+		public double StrongestTop { get; set; } = 120;
+		public double StrongestOpacity { get; set; } = 0.94;
+		public double StrongestBackgroundOpacity { get; set; } = 0.9;
+		public double StrongestScale { get; set; } = 1.0;
+		public bool StrongestHideCardImage { get; set; }
+		public bool StrongestShowLabel { get; set; } = true;
+		public bool StrongestChangeAnimationEnabled { get; set; } = true;
+
+		public void ResetToDefaults()
+		{
+			var defaults = new PluginSettings();
+			SettingsVersion = CurrentSettingsVersion;
+			Left = defaults.Left;
+			Top = defaults.Top;
+			Opacity = defaults.Opacity;
+			BackgroundOpacity = defaults.BackgroundOpacity;
+			FontSize = defaults.FontSize;
+			Scale = defaults.Scale;
+			AutoCloseSeconds = defaults.AutoCloseSeconds;
+			ActivationMouseButton = defaults.ActivationMouseButton;
+			ActivationModifierKey = defaults.ActivationModifierKey;
+			NumberSeparator = defaults.NumberSeparator;
+			SelectedCardOverlayEnabled = defaults.SelectedCardOverlayEnabled;
+			LockOverlayPositions = defaults.LockOverlayPositions;
+			HideCardImage = defaults.HideCardImage;
+			HideOverlaysWhenHearthstoneInactive = defaults.HideOverlaysWhenHearthstoneInactive;
+			StrongestOverlayEnabled = defaults.StrongestOverlayEnabled;
+			StrongestMetric = defaults.StrongestMetric;
+			StrongestUpdateDuringCombat = defaults.StrongestUpdateDuringCombat;
+			StrongestRefreshSeconds = defaults.StrongestRefreshSeconds;
+			StrongestMinimumEnabled = defaults.StrongestMinimumEnabled;
+			StrongestMinimumValue = defaults.StrongestMinimumValue;
+			StrongestLeft = defaults.StrongestLeft;
+			StrongestTop = defaults.StrongestTop;
+			StrongestOpacity = defaults.StrongestOpacity;
+			StrongestBackgroundOpacity = defaults.StrongestBackgroundOpacity;
+			StrongestScale = defaults.StrongestScale;
+			StrongestHideCardImage = defaults.StrongestHideCardImage;
+			StrongestShowLabel = defaults.StrongestShowLabel;
+			StrongestChangeAnimationEnabled = defaults.StrongestChangeAnimationEnabled;
+		}
 
 		public void Normalize()
 		{
@@ -33,19 +88,34 @@ namespace ShowCardStats
 				Left = 120;
 			if(!IsFinite(Top))
 				Top = 120;
+			if(!IsFinite(StrongestLeft))
+				StrongestLeft = 360;
+			if(!IsFinite(StrongestTop))
+				StrongestTop = 120;
 			if(!IsFinite(Opacity) || Opacity < 0.35 || Opacity > 1.0)
 				Opacity = 0.94;
 			if(!IsFinite(BackgroundOpacity) || BackgroundOpacity < 0.0 || BackgroundOpacity > 1.0)
 				BackgroundOpacity = 0.9;
+			if(!IsFinite(StrongestOpacity) || StrongestOpacity < 0.35 || StrongestOpacity > 1.0)
+				StrongestOpacity = 0.94;
+			if(!IsFinite(StrongestBackgroundOpacity) || StrongestBackgroundOpacity < 0.0 || StrongestBackgroundOpacity > 1.0)
+				StrongestBackgroundOpacity = 0.9;
 			if(!IsFinite(FontSize) || FontSize < 18 || FontSize > 72)
 				FontSize = 30;
 			if(!IsFinite(Scale) || Scale < 0.7 || Scale > 2.0)
 				Scale = 1.0;
+			if(!IsFinite(StrongestScale) || StrongestScale < 0.7 || StrongestScale > 2.0)
+				StrongestScale = 1.0;
 			if(!IsFinite(AutoCloseSeconds) || AutoCloseSeconds < 0 || AutoCloseSeconds > 60)
 				AutoCloseSeconds = 0;
+			if(!IsFinite(StrongestRefreshSeconds) || StrongestRefreshSeconds < 1 || StrongestRefreshSeconds > 60)
+				StrongestRefreshSeconds = 10;
+			if(StrongestMinimumValue < 0 || StrongestMinimumValue > MaximumDisplayedStat)
+				StrongestMinimumValue = 0;
 			ActivationMouseButton = CanonicalizeActivationMouseButton(ActivationMouseButton);
 			ActivationModifierKey = CanonicalizeActivationModifierKey(ActivationModifierKey);
 			NumberSeparator = CanonicalizeNumberSeparator(NumberSeparator);
+			StrongestMetric = CanonicalizeStrongestMetric(StrongestMetric);
 		}
 
 		private static bool IsFinite(double value)
@@ -100,6 +170,15 @@ namespace ShowCardStats
 			if(string.Equals(value, SeparatorSpace, StringComparison.OrdinalIgnoreCase))
 				return SeparatorSpace;
 			return SeparatorNone;
+		}
+
+		public static string CanonicalizeStrongestMetric(string? value)
+		{
+			if(string.Equals(value, StrongestMetricAttack, StringComparison.OrdinalIgnoreCase))
+				return StrongestMetricAttack;
+			if(string.Equals(value, StrongestMetricHealth, StringComparison.OrdinalIgnoreCase))
+				return StrongestMetricHealth;
+			return StrongestMetricCombined;
 		}
 
 		public static PluginSettings Load()
@@ -215,6 +294,13 @@ namespace ShowCardStats
 		{
 			if(SettingsVersion == 0 && AutoCloseSeconds <= 0)
 				AutoCloseSeconds = 5;
+			if(SettingsVersion < 1502)
+			{
+				StrongestOpacity = Opacity;
+				StrongestBackgroundOpacity = BackgroundOpacity;
+				StrongestScale = Scale;
+				StrongestHideCardImage = HideCardImage;
+			}
 			SettingsVersion = CurrentSettingsVersion;
 		}
 	}
