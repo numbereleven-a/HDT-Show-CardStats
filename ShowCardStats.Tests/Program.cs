@@ -47,8 +47,8 @@ namespace ShowCardStats.Tests
 			AssertEqual(true, new PluginSettings().HideOverlaysWhenHearthstoneInactive, "inactive Hearthstone hiding defaults to enabled");
 			AssertEqual(true, new PluginSettings().StrongestShowLabel, "MVP label defaults to visible");
 			AssertEqual(true, new PluginSettings().StrongestChangeAnimationEnabled, "MVP change animation defaults to enabled");
-			AssertEqual(false, new PluginSettings().BackgroundBehindDetailsOnly, "selected card background defaults to full overlay");
-			AssertEqual(false, new PluginSettings().StrongestBackgroundBehindDetailsOnly, "MVP background defaults to full overlay");
+			AssertEqual(true, new PluginSettings().BackgroundBehindDetailsOnly, "selected card background defaults to details only");
+			AssertEqual(true, new PluginSettings().StrongestBackgroundBehindDetailsOnly, "MVP background defaults to details only");
 			AssertEqual(PluginSettings.StrongestMetricAttack, PluginSettings.CanonicalizeStrongestMetric("attack"), "attack metric casing is canonicalized");
 			AssertEqual(PluginSettings.StrongestMetricHealth, PluginSettings.CanonicalizeStrongestMetric("HEALTH"), "health metric casing is canonicalized");
 			AssertEqual(PluginSettings.StrongestMetricCombined, PluginSettings.CanonicalizeStrongestMetric("invalid"), "invalid metric falls back to combined");
@@ -166,8 +166,8 @@ namespace ShowCardStats.Tests
 			AssertEqual(false, resetSettings.StrongestOverlayEnabled, "reset disables MVP overlay");
 			AssertEqual(true, resetSettings.StrongestChangeAnimationEnabled, "reset enables MVP change animation");
 			AssertEqual(false, resetSettings.StrongestMinimumEnabled, "reset disables MVP threshold");
-			AssertEqual(false, resetSettings.BackgroundBehindDetailsOnly, "reset restores selected card full background");
-			AssertEqual(false, resetSettings.StrongestBackgroundBehindDetailsOnly, "reset restores MVP full background");
+			AssertEqual(true, resetSettings.BackgroundBehindDetailsOnly, "reset restores selected card details-only background");
+			AssertEqual(true, resetSettings.StrongestBackgroundBehindDetailsOnly, "reset restores MVP details-only background");
 			AssertEqual(120d, resetSettings.Left, "reset restores selected overlay position");
 			AssertEqual(360d, resetSettings.StrongestLeft, "reset restores MVP overlay position");
 			Console.WriteLine("All plugin logic tests passed.");
