@@ -8,7 +8,7 @@ It is intended for the Windows version of HDT.
 
 ![ShowCardStats in game](images/screenshot_game.PNG)
 
-![ShowCardStats options](images/screenshot_option2.jpg)
+![ShowCardStats options](images/screenshot_option20.jpg)
 
 ## Features
 
