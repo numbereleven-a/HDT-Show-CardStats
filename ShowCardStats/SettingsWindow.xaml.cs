@@ -90,12 +90,14 @@ namespace ShowCardStats
 			SelectedCardOverlayEnabledCheckBox.IsChecked = _settings.SelectedCardOverlayEnabled;
 			LockOverlayPositionsCheckBox.IsChecked = _settings.LockOverlayPositions;
 			HideCardImageCheckBox.IsChecked = _settings.HideCardImage;
+			BackgroundBehindDetailsOnlyCheckBox.IsChecked = _settings.BackgroundBehindDetailsOnly;
 			HideOverlaysWhenInactiveCheckBox.IsChecked = _settings.HideOverlaysWhenHearthstoneInactive;
 			StrongestOverlayEnabledCheckBox.IsChecked = _settings.StrongestOverlayEnabled;
 			StrongestUpdateDuringCombatCheckBox.IsChecked = _settings.StrongestUpdateDuringCombat;
 			MvpMinimumEnabledCheckBox.IsChecked = _settings.StrongestMinimumEnabled;
 			MvpMinimumValueTextBox.Text = _settings.StrongestMinimumValue.ToString(CultureInfo.InvariantCulture);
 			MvpHideCardImageCheckBox.IsChecked = _settings.StrongestHideCardImage;
+			MvpBackgroundBehindDetailsOnlyCheckBox.IsChecked = _settings.StrongestBackgroundBehindDetailsOnly;
 			MvpShowLabelCheckBox.IsChecked = _settings.StrongestShowLabel;
 			MvpChangeAnimationCheckBox.IsChecked = _settings.StrongestChangeAnimationEnabled;
 			AutoCloseSlider.Value = _settings.AutoCloseSeconds;
@@ -177,6 +179,15 @@ namespace ShowCardStats
 			if(_loading)
 				return;
 			_settings.HideCardImage = HideCardImageCheckBox.IsChecked == true;
+			ApplyChangedSettings();
+			SaveIfDirty();
+		}
+
+		private void BackgroundBehindDetailsOnlyCheckBox_OnChanged(object sender, RoutedEventArgs e)
+		{
+			if(_loading)
+				return;
+			_settings.BackgroundBehindDetailsOnly = BackgroundBehindDetailsOnlyCheckBox.IsChecked == true;
 			ApplyChangedSettings();
 			SaveIfDirty();
 		}
@@ -339,6 +350,15 @@ namespace ShowCardStats
 			SaveIfDirty();
 		}
 
+		private void MvpBackgroundBehindDetailsOnlyCheckBox_OnChanged(object sender, RoutedEventArgs e)
+		{
+			if(_loading)
+				return;
+			_settings.StrongestBackgroundBehindDetailsOnly = MvpBackgroundBehindDetailsOnlyCheckBox.IsChecked == true;
+			ApplyChangedSettings();
+			SaveIfDirty();
+		}
+
 		private void MvpShowLabelCheckBox_OnChanged(object sender, RoutedEventArgs e)
 		{
 			if(_loading)
@@ -446,6 +466,6 @@ namespace ShowCardStats
 		private static string GetDisplayVersion()
 			=> typeof(Plugin).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
 			   ?? typeof(Plugin).Assembly.GetName().Version?.ToString()
-			   ?? "2.0";
+			   ?? "2.0.1";
 	}
 }

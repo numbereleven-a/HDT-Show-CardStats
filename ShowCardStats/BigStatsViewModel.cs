@@ -5,12 +5,14 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Hearthstone_Deck_Tracker.Utility.Assets;
 
 namespace ShowCardStats
 {
 	public sealed class BigStatsViewModel : INotifyPropertyChanged, IDisposable
 	{
+		private const double FullCardVisibleHeightRatio = 347.0 / 388.0;
 		private ImageSource? _cardImage;
 		private string _overlayLabel = string.Empty;
 		private string _cardName = "Unknown";
@@ -19,6 +21,7 @@ namespace ShowCardStats
 		private double _fontSize = 30;
 		private double _scale = 1.0;
 		private double _backgroundOpacity = 0.9;
+		private bool _backgroundBehindDetailsOnly;
 		private int _imageRequestId;
 		private int _disposed;
 		private bool _showCardImage = true;
@@ -89,7 +92,25 @@ namespace ShowCardStats
 				{
 					OnPropertyChanged(nameof(BackgroundBrush));
 					OnPropertyChanged(nameof(BorderBrush));
+					OnPropertyChanged(nameof(RootBackgroundBrush));
+					OnPropertyChanged(nameof(RootBorderBrush));
+					OnPropertyChanged(nameof(DetailsBackgroundBrush));
+					OnPropertyChanged(nameof(DetailsBorderBrush));
 				}
+			}
+		}
+
+		public bool BackgroundBehindDetailsOnly
+		{
+			get => _backgroundBehindDetailsOnly;
+			set
+			{
+				if(!SetField(ref _backgroundBehindDetailsOnly, value))
+					return;
+				OnPropertyChanged(nameof(RootBackgroundBrush));
+				OnPropertyChanged(nameof(RootBorderBrush));
+				OnPropertyChanged(nameof(DetailsBackgroundBrush));
+				OnPropertyChanged(nameof(DetailsBorderBrush));
 			}
 		}
 
@@ -140,6 +161,11 @@ namespace ShowCardStats
 				return new SolidColorBrush(Color.FromArgb(alpha, 255, 255, 255));
 			}
 		}
+
+		public Brush RootBackgroundBrush => BackgroundBehindDetailsOnly ? Brushes.Transparent : BackgroundBrush;
+		public Brush RootBorderBrush => BackgroundBehindDetailsOnly ? Brushes.Transparent : BorderBrush;
+		public Brush DetailsBackgroundBrush => BackgroundBehindDetailsOnly ? BackgroundBrush : Brushes.Transparent;
+		public Brush DetailsBorderBrush => BackgroundBehindDetailsOnly ? BorderBrush : Brushes.Transparent;
 
 		public void Update(ResolvedStats stats, string numberSeparator, bool showCardImage)
 		{
@@ -199,7 +225,7 @@ namespace ShowCardStats
 			var fullImage = AssetDownloaders.cardImageDownloader?.TryGetAssetData(card);
 			if(fullImage != null)
 			{
-				CardImage = FreezeIfPossible(fullImage);
+				CardImage = PrepareFullCardImage(fullImage);
 				return;
 			}
 
@@ -236,7 +262,7 @@ namespace ShowCardStats
 				: await AssetDownloaders.cardImageDownloader.GetAssetData(card);
 			if(fullImage == null || IsDisposed || requestId != _imageRequestId)
 				return;
-			var frozenFullImage = FreezeIfPossible(fullImage);
+			var frozenFullImage = PrepareFullCardImage(fullImage);
 
 			await SetImageOnUiAsync(frozenFullImage, requestId);
 		}
@@ -290,6 +316,26 @@ namespace ShowCardStats
 				}
 			}
 			return image;
+		}
+
+		private static ImageSource? PrepareFullCardImage(ImageSource? image)
+		{
+			var frozenImage = FreezeIfPossible(image);
+			if(!(frozenImage is BitmapSource bitmap) || bitmap.PixelWidth <= 0 || bitmap.PixelHeight <= 0)
+				return frozenImage;
+
+			var cropHeight = (int)Math.Round(bitmap.PixelHeight * FullCardVisibleHeightRatio);
+			if(cropHeight <= 0 || cropHeight >= bitmap.PixelHeight)
+				return frozenImage;
+
+			try
+			{
+				return FreezeIfPossible(new CroppedBitmap(bitmap, new Int32Rect(0, 0, bitmap.PixelWidth, cropHeight)));
+			}
+			catch(ArgumentException)
+			{
+				return frozenImage;
+			}
 		}
 
 		private bool SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)

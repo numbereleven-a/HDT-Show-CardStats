@@ -7,7 +7,7 @@ namespace ShowCardStats
 {
 	public sealed class PluginSettings
 	{
-		private const int CurrentSettingsVersion = 1506;
+		private const int CurrentSettingsVersion = 1507;
 		public const long MaximumDisplayedStat = 2147483647L;
 		private static readonly object SaveSync = new object();
 		public const string SeparatorNone = "None";
@@ -23,6 +23,7 @@ namespace ShowCardStats
 		public double Top { get; set; } = 120;
 		public double Opacity { get; set; } = 0.94;
 		public double BackgroundOpacity { get; set; } = 0.9;
+		public bool BackgroundBehindDetailsOnly { get; set; }
 		public double FontSize { get; set; } = 30;
 		public double Scale { get; set; } = 1.0;
 		public double AutoCloseSeconds { get; set; } = 5;
@@ -43,6 +44,7 @@ namespace ShowCardStats
 		public double StrongestTop { get; set; } = 120;
 		public double StrongestOpacity { get; set; } = 0.94;
 		public double StrongestBackgroundOpacity { get; set; } = 0.9;
+		public bool StrongestBackgroundBehindDetailsOnly { get; set; }
 		public double StrongestScale { get; set; } = 1.0;
 		public bool StrongestHideCardImage { get; set; }
 		public bool StrongestShowLabel { get; set; } = true;
@@ -56,6 +58,7 @@ namespace ShowCardStats
 			Top = defaults.Top;
 			Opacity = defaults.Opacity;
 			BackgroundOpacity = defaults.BackgroundOpacity;
+			BackgroundBehindDetailsOnly = defaults.BackgroundBehindDetailsOnly;
 			FontSize = defaults.FontSize;
 			Scale = defaults.Scale;
 			AutoCloseSeconds = defaults.AutoCloseSeconds;
@@ -76,6 +79,7 @@ namespace ShowCardStats
 			StrongestTop = defaults.StrongestTop;
 			StrongestOpacity = defaults.StrongestOpacity;
 			StrongestBackgroundOpacity = defaults.StrongestBackgroundOpacity;
+			StrongestBackgroundBehindDetailsOnly = defaults.StrongestBackgroundBehindDetailsOnly;
 			StrongestScale = defaults.StrongestScale;
 			StrongestHideCardImage = defaults.StrongestHideCardImage;
 			StrongestShowLabel = defaults.StrongestShowLabel;

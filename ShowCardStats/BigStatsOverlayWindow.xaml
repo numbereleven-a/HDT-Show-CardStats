@@ -12,8 +12,8 @@
         ShowActivated="False"
         Focusable="False"
         PreviewMouseDown="Window_OnPreviewMouseDown">
-    <Border Background="{Binding BackgroundBrush}"
-            BorderBrush="{Binding BorderBrush}"
+    <Border Background="{Binding RootBackgroundBrush}"
+            BorderBrush="{Binding RootBorderBrush}"
             BorderThickness="1"
             CornerRadius="6"
             Padding="10"
@@ -61,8 +61,8 @@
             </Grid>
             <Border Grid.Row="1"
                     Width="150"
-                    Height="210"
-                    Margin="0"
+                    MaxHeight="210"
+                    Margin="0,0,0,4"
                     Background="Transparent"
                     CornerRadius="4"
                     ClipToBounds="True"
@@ -70,6 +70,14 @@
                 <Image Source="{Binding CardImage}"
                        Stretch="Uniform"/>
             </Border>
+            <Border Grid.Row="2"
+                    Grid.RowSpan="3"
+                    Margin="0"
+                    Background="{Binding DetailsBackgroundBrush}"
+                    BorderBrush="{Binding DetailsBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="4"
+                    IsHitTestVisible="False"/>
             <TextBlock Grid.Row="2"
                        Text="{Binding CardName}"
                        Foreground="#FFE8ECEF"
@@ -77,7 +85,7 @@
                        FontWeight="SemiBold"
                        TextAlignment="Center"
                        TextTrimming="CharacterEllipsis"
-                       Margin="0,-6,0,0"/>
+                       Margin="0"/>
             <StackPanel Grid.Row="3" Margin="0,0,0,2">
                 <TextBlock Text="Attack"
                            Foreground="#FFB6BEC8"
