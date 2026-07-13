@@ -61,14 +61,15 @@
             </Grid>
             <Border Grid.Row="1"
                     Width="150"
-                    MaxHeight="210"
+                    Height="204"
                     Margin="0,0,0,4"
                     Background="Transparent"
                     CornerRadius="4"
                     ClipToBounds="True"
                     Visibility="{Binding CardImageVisibility}">
                 <Image Source="{Binding CardImage}"
-                       Stretch="Uniform"/>
+                       Stretch="Uniform"
+                       VerticalAlignment="Bottom"/>
             </Border>
             <Border Grid.Row="2"
                     Grid.RowSpan="3"

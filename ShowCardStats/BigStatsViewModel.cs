@@ -13,6 +13,8 @@ namespace ShowCardStats
 	public sealed class BigStatsViewModel : INotifyPropertyChanged, IDisposable
 	{
 		private const double FullCardVisibleHeightRatio = 347.0 / 388.0;
+		private const double WhitePortraitColumnRatio = 0.98;
+		private const byte WhitePortraitChannelThreshold = 235;
 		private ImageSource? _cardImage;
 		private string _overlayLabel = string.Empty;
 		private string _cardName = "Unknown";
@@ -217,7 +219,7 @@ namespace ShowCardStats
 			var portrait = AssetDownloaders.cardPortraitDownloader?.TryGetAssetData(card);
 			if(portrait != null)
 			{
-				CardImage = FreezeIfPossible(portrait);
+				CardImage = PreparePortraitImage(portrait);
 				_ = ObserveAsync(LoadFullCardImageAsync(card, requestId));
 				return;
 			}
@@ -229,7 +231,7 @@ namespace ShowCardStats
 				return;
 			}
 
-			CardImage = FreezeIfPossible(AssetDownloaders.cardPortraitDownloader?.PlaceholderAsset);
+			CardImage = PreparePortraitImage(AssetDownloaders.cardPortraitDownloader?.PlaceholderAsset);
 			_ = ObserveAsync(LoadPortraitThenFullCardImageAsync(card, requestId));
 		}
 
@@ -247,7 +249,7 @@ namespace ShowCardStats
 				await LoadFullCardImageAsync(card, requestId);
 				return;
 			}
-			var frozenPortrait = FreezeIfPossible(portrait);
+			var frozenPortrait = PreparePortraitImage(portrait);
 
 			await SetImageOnUiAsync(frozenPortrait, requestId);
 			await LoadFullCardImageAsync(card, requestId);
@@ -336,6 +338,102 @@ namespace ShowCardStats
 			{
 				return frozenImage;
 			}
+		}
+
+		private static ImageSource? PreparePortraitImage(ImageSource? image)
+		{
+			var frozenImage = FreezeIfPossible(image);
+			if(!(frozenImage is BitmapSource bitmap) || bitmap.PixelWidth <= 0 || bitmap.PixelHeight <= 0)
+				return frozenImage;
+
+			try
+			{
+				var converted = new FormatConvertedBitmap(bitmap, PixelFormats.Bgra32, null, 0);
+				var width = converted.PixelWidth;
+				var height = converted.PixelHeight;
+				var stride = width * 4;
+				var pixels = new byte[stride * height];
+				converted.CopyPixels(pixels, stride, 0);
+
+				var maximumBorderWidth = Math.Max(1, width / 4);
+				var left = 0;
+				while(left < maximumBorderWidth && IsWhitePortraitColumn(pixels, stride, height, left))
+					left++;
+
+				var right = width - 1;
+				while(right >= width - maximumBorderWidth && IsWhitePortraitColumn(pixels, stride, height, right))
+					right--;
+
+				if(right < left)
+					return frozenImage;
+
+				var maximumBorderHeight = Math.Max(1, height / 4);
+				var top = 0;
+				while(top < maximumBorderHeight && IsWhitePortraitRow(pixels, stride, left, right, top))
+					top++;
+
+				var bottom = height - 1;
+				while(bottom >= height - maximumBorderHeight && IsWhitePortraitRow(pixels, stride, left, right, bottom))
+					bottom--;
+
+				if(bottom < top)
+					return frozenImage;
+				if(left == 0 && right == width - 1 && top == 0 && bottom == height - 1)
+					return frozenImage;
+
+				return FreezeIfPossible(new CroppedBitmap(bitmap, new Int32Rect(left, top, right - left + 1, bottom - top + 1)));
+			}
+			catch(ArgumentException)
+			{
+				return frozenImage;
+			}
+			catch(InvalidOperationException)
+			{
+				return frozenImage;
+			}
+		}
+
+		private static bool IsWhitePortraitColumn(byte[] pixels, int stride, int height, int x)
+		{
+			var whitePixels = 0;
+			var requiredWhitePixels = (int)Math.Ceiling(height * WhitePortraitColumnRatio);
+			for(var y = 0; y < height; y++)
+			{
+				var offset = y * stride + x * 4;
+				var blue = pixels[offset];
+				var green = pixels[offset + 1];
+				var red = pixels[offset + 2];
+				if(red >= WhitePortraitChannelThreshold
+				   && green >= WhitePortraitChannelThreshold
+				   && blue >= WhitePortraitChannelThreshold)
+					whitePixels++;
+
+				if(whitePixels + height - y - 1 < requiredWhitePixels)
+					return false;
+			}
+			return whitePixels >= requiredWhitePixels;
+		}
+
+		private static bool IsWhitePortraitRow(byte[] pixels, int stride, int left, int right, int y)
+		{
+			var width = right - left + 1;
+			var whitePixels = 0;
+			var requiredWhitePixels = (int)Math.Ceiling(width * WhitePortraitColumnRatio);
+			for(var x = left; x <= right; x++)
+			{
+				var offset = y * stride + x * 4;
+				var blue = pixels[offset];
+				var green = pixels[offset + 1];
+				var red = pixels[offset + 2];
+				if(red >= WhitePortraitChannelThreshold
+				   && green >= WhitePortraitChannelThreshold
+				   && blue >= WhitePortraitChannelThreshold)
+					whitePixels++;
+
+				if(whitePixels + right - x < requiredWhitePixels)
+					return false;
+			}
+			return whitePixels >= requiredWhitePixels;
 		}
 
 		private bool SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
