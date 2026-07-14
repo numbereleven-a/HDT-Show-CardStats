@@ -122,6 +122,16 @@
                     Opacity="0"
                     IsHitTestVisible="False"
                     Panel.ZIndex="10"/>
+            <Border x:Name="MvpDetailsChangeHighlight"
+                    Grid.Row="2"
+                    Grid.RowSpan="3"
+                    Margin="-2"
+                    BorderBrush="#FFFFD45A"
+                    BorderThickness="2"
+                    CornerRadius="5"
+                    Opacity="0"
+                    IsHitTestVisible="False"
+                    Panel.ZIndex="10"/>
         </Grid>
     </Border>
 </Window>

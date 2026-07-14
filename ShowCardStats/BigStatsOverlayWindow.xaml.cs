@@ -11,6 +11,7 @@ namespace ShowCardStats
 	{
 		private const int WmMouseActivate = 0x0021;
 		private const int MaNoActivate = 3;
+		private readonly BigStatsViewModel _viewModel;
 		private readonly PluginSettings _settings;
 		private readonly bool _useStrongestPosition;
 		private readonly Action _activationAction;
@@ -31,6 +32,7 @@ namespace ShowCardStats
 			Func<MouseButton, bool> isManualCloseButton,
 			Func<bool> isManualCloseModifierDown)
 		{
+			_viewModel = viewModel;
 			_settings = settings;
 			_useStrongestPosition = useStrongestPosition;
 			_activationAction = activationAction;
@@ -136,13 +138,19 @@ namespace ShowCardStats
 		public void PlayMvpChangedAnimation()
 		{
 			MvpChangeHighlight.BeginAnimation(OpacityProperty, null);
+			MvpDetailsChangeHighlight.BeginAnimation(OpacityProperty, null);
+			MvpChangeHighlight.Opacity = 0;
+			MvpDetailsChangeHighlight.Opacity = 0;
+			var highlight = _viewModel.BackgroundBehindDetailsOnly
+				? MvpDetailsChangeHighlight
+				: MvpChangeHighlight;
 			var pulse = new DoubleAnimationUsingKeyFrames();
 			pulse.KeyFrames.Add(new DiscreteDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
 			pulse.KeyFrames.Add(new EasingDoubleKeyFrame(0.95, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(100))));
 			pulse.KeyFrames.Add(new EasingDoubleKeyFrame(0.2, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(300))));
 			pulse.KeyFrames.Add(new EasingDoubleKeyFrame(0.8, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(420))));
 			pulse.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(700))));
-			MvpChangeHighlight.BeginAnimation(OpacityProperty, pulse);
+			highlight.BeginAnimation(OpacityProperty, pulse);
 		}
 
 		protected override void OnClosing(CancelEventArgs e)
