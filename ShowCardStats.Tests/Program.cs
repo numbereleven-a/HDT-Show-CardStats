@@ -83,6 +83,11 @@ namespace ShowCardStats.Tests
 			AssertEqual(false, StrongestRefreshPolicy.CanRefreshAutomatically(false, true, false, false, true), "disabled overlay blocks automatic refresh");
 			AssertEqual(false, StrongestRefreshPolicy.CanRefreshAutomatically(true, false, false, false, true), "non-battlegrounds mode blocks automatic refresh");
 			AssertEqual(false, StrongestRefreshPolicy.CanRefreshAutomatically(true, true, true, false, true), "menu blocks automatic refresh");
+			AssertEqual(false, OverlayVisibilityPolicy.CanShow(false, false, true, false), "missing Hearthstone window hides overlays");
+			AssertEqual(false, OverlayVisibilityPolicy.CanShow(true, true, false, false), "minimized Hearthstone always hides overlays");
+			AssertEqual(false, OverlayVisibilityPolicy.CanShow(true, false, false, true), "inactive Hearthstone hides overlays when configured");
+			AssertEqual(true, OverlayVisibilityPolicy.CanShow(true, false, false, false), "inactive Hearthstone can show overlays when configured");
+			AssertEqual(true, OverlayVisibilityPolicy.CanShow(true, false, true, true), "foreground Hearthstone shows overlays");
 			AssertEqual(false, StrongestThresholdPolicy.IsExceeded(100, 50, PluginSettings.StrongestMetricAttack, 100), "attack must strictly exceed threshold");
 			AssertEqual(true, StrongestThresholdPolicy.IsExceeded(101, 50, PluginSettings.StrongestMetricAttack, 100), "attack above threshold passes");
 			AssertEqual(true, StrongestThresholdPolicy.IsExceeded(10, 101, PluginSettings.StrongestMetricHealth, 100), "health above threshold passes");
