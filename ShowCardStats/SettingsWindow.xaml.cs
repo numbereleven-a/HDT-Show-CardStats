@@ -91,7 +91,6 @@ namespace ShowCardStats
 			LockOverlayPositionsCheckBox.IsChecked = _settings.LockOverlayPositions;
 			HideCardImageCheckBox.IsChecked = _settings.HideCardImage;
 			BackgroundBehindDetailsOnlyCheckBox.IsChecked = _settings.BackgroundBehindDetailsOnly;
-			HideOverlaysWhenInactiveCheckBox.IsChecked = _settings.HideOverlaysWhenHearthstoneInactive;
 			StrongestOverlayEnabledCheckBox.IsChecked = _settings.StrongestOverlayEnabled;
 			StrongestUpdateDuringCombatCheckBox.IsChecked = _settings.StrongestUpdateDuringCombat;
 			MvpMinimumEnabledCheckBox.IsChecked = _settings.StrongestMinimumEnabled;
@@ -206,15 +205,6 @@ namespace ShowCardStats
 			if(_loading)
 				return;
 			_settings.LockOverlayPositions = LockOverlayPositionsCheckBox.IsChecked == true;
-			ApplyChangedSettings();
-			SaveIfDirty();
-		}
-
-		private void HideOverlaysWhenInactiveCheckBox_OnChanged(object sender, RoutedEventArgs e)
-		{
-			if(_loading)
-				return;
-			_settings.HideOverlaysWhenHearthstoneInactive = HideOverlaysWhenInactiveCheckBox.IsChecked == true;
 			ApplyChangedSettings();
 			SaveIfDirty();
 		}

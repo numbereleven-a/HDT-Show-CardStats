@@ -7,7 +7,7 @@ namespace ShowCardStats
 {
 	public sealed class PluginSettings
 	{
-		private const int CurrentSettingsVersion = 1508;
+		private const int CurrentSettingsVersion = 1509;
 		public const long MaximumDisplayedStat = 2147483647L;
 		private static readonly object SaveSync = new object();
 		public const string SeparatorNone = "None";
@@ -33,7 +33,6 @@ namespace ShowCardStats
 		public bool SelectedCardOverlayEnabled { get; set; } = true;
 		public bool LockOverlayPositions { get; set; }
 		public bool HideCardImage { get; set; }
-		public bool HideOverlaysWhenHearthstoneInactive { get; set; } = true;
 		public bool StrongestOverlayEnabled { get; set; }
 		public string StrongestMetric { get; set; } = StrongestMetricCombined;
 		public bool StrongestUpdateDuringCombat { get; set; }
@@ -68,7 +67,6 @@ namespace ShowCardStats
 			SelectedCardOverlayEnabled = defaults.SelectedCardOverlayEnabled;
 			LockOverlayPositions = defaults.LockOverlayPositions;
 			HideCardImage = defaults.HideCardImage;
-			HideOverlaysWhenHearthstoneInactive = defaults.HideOverlaysWhenHearthstoneInactive;
 			StrongestOverlayEnabled = defaults.StrongestOverlayEnabled;
 			StrongestMetric = defaults.StrongestMetric;
 			StrongestUpdateDuringCombat = defaults.StrongestUpdateDuringCombat;

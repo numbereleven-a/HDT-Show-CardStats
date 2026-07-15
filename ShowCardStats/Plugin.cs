@@ -145,11 +145,6 @@ namespace ShowCardStats
 
 			if(!User32.IsHearthstoneInForeground())
 			{
-				if(!_settings.HideOverlaysWhenHearthstoneInactive)
-				{
-					RestoreOverlaysAfterHearthstoneReturns();
-					return;
-				}
 				if(IsOverlayBeingInteractedWith())
 				{
 					_activationButtonWasDown = false;
@@ -439,8 +434,6 @@ namespace ShowCardStats
 			if(!_settings.SelectedCardOverlayEnabled)
 				HideSelectedCardOverlayForSetting();
 			ApplyStrongestRefreshSettings(forceRefresh: false);
-			if(!_settings.HideOverlaysWhenHearthstoneInactive)
-				RestoreOverlaysAfterHearthstoneReturns();
 			if(_window?.IsVisible == true)
 				RestartAutoCloseTimer();
 		}
@@ -689,8 +682,7 @@ namespace ShowCardStats
 				if(OverlayVisibilityPolicy.CanShow(
 					hearthstoneWindow != IntPtr.Zero,
 					hearthstoneWindow != IntPtr.Zero && User32.GetHearthstoneWindowState() == WindowState.Minimized,
-					User32.IsHearthstoneInForeground(),
-					_settings.HideOverlaysWhenHearthstoneInactive))
+					User32.IsHearthstoneInForeground()))
 				{
 					ShowOverlayWindow(_strongestWindow!);
 					if(animateChange)
@@ -855,8 +847,7 @@ namespace ShowCardStats
 			if(!OverlayVisibilityPolicy.CanShow(
 				hearthstoneWindow != IntPtr.Zero,
 				hearthstoneWindow != IntPtr.Zero && User32.GetHearthstoneWindowState() == WindowState.Minimized,
-				User32.IsHearthstoneInForeground(),
-				_settings.HideOverlaysWhenHearthstoneInactive))
+				User32.IsHearthstoneInForeground()))
 				return;
 			var game = Core.Game;
 			if(game == null || game.IsInMenu || !game.IsBattlegroundsMatch)

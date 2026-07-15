@@ -5,12 +5,11 @@ namespace ShowCardStats
 		public static bool CanShow(
 			bool hearthstoneWindowExists,
 			bool hearthstoneIsMinimized,
-			bool hearthstoneIsForeground,
-			bool hideWhenInactive)
+			bool hearthstoneIsForeground)
 		{
 			return hearthstoneWindowExists
 			       && !hearthstoneIsMinimized
-			       && (hearthstoneIsForeground || !hideWhenInactive);
+			       && hearthstoneIsForeground;
 		}
 	}
 }

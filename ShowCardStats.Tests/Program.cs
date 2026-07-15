@@ -1,5 +1,7 @@
 using System;
+using System.IO;
 using System.Reflection;
+using System.Xml.Serialization;
 using ShowCardStats;
 
 namespace ShowCardStats.Tests
@@ -44,7 +46,6 @@ namespace ShowCardStats.Tests
 			AssertEqual(10d, new PluginSettings().StrongestRefreshSeconds, "MVP refresh interval defaults to ten seconds");
 			AssertEqual(false, new PluginSettings().StrongestMinimumEnabled, "MVP threshold defaults to disabled");
 			AssertEqual(0L, new PluginSettings().StrongestMinimumValue, "MVP threshold defaults to zero");
-			AssertEqual(true, new PluginSettings().HideOverlaysWhenHearthstoneInactive, "inactive Hearthstone hiding defaults to enabled");
 			AssertEqual(true, new PluginSettings().StrongestShowLabel, "MVP label defaults to visible");
 			AssertEqual(true, new PluginSettings().StrongestChangeAnimationEnabled, "MVP change animation defaults to enabled");
 			AssertEqual(true, new PluginSettings().BackgroundBehindDetailsOnly, "selected card background defaults to details only");
@@ -83,11 +84,16 @@ namespace ShowCardStats.Tests
 			AssertEqual(false, StrongestRefreshPolicy.CanRefreshAutomatically(false, true, false, false, true), "disabled overlay blocks automatic refresh");
 			AssertEqual(false, StrongestRefreshPolicy.CanRefreshAutomatically(true, false, false, false, true), "non-battlegrounds mode blocks automatic refresh");
 			AssertEqual(false, StrongestRefreshPolicy.CanRefreshAutomatically(true, true, true, false, true), "menu blocks automatic refresh");
-			AssertEqual(false, OverlayVisibilityPolicy.CanShow(false, false, true, false), "missing Hearthstone window hides overlays");
-			AssertEqual(false, OverlayVisibilityPolicy.CanShow(true, true, false, false), "minimized Hearthstone always hides overlays");
-			AssertEqual(false, OverlayVisibilityPolicy.CanShow(true, false, false, true), "inactive Hearthstone hides overlays when configured");
-			AssertEqual(true, OverlayVisibilityPolicy.CanShow(true, false, false, false), "inactive Hearthstone can show overlays when configured");
-			AssertEqual(true, OverlayVisibilityPolicy.CanShow(true, false, true, true), "foreground Hearthstone shows overlays");
+			AssertEqual(false, OverlayVisibilityPolicy.CanShow(false, false, true), "missing Hearthstone window hides overlays");
+			AssertEqual(false, OverlayVisibilityPolicy.CanShow(true, true, false), "minimized Hearthstone always hides overlays");
+			AssertEqual(false, OverlayVisibilityPolicy.CanShow(true, false, false), "inactive Hearthstone always hides overlays");
+			AssertEqual(true, OverlayVisibilityPolicy.CanShow(true, false, true), "foreground Hearthstone shows overlays");
+			var legacySettingsXml = "<PluginSettings><HideOverlaysWhenHearthstoneInactive>false</HideOverlaysWhenHearthstoneInactive><Left>240</Left></PluginSettings>";
+			using(var legacySettingsReader = new StringReader(legacySettingsXml))
+			{
+				var legacySettings = (PluginSettings?)new XmlSerializer(typeof(PluginSettings)).Deserialize(legacySettingsReader);
+				AssertEqual(240d, legacySettings?.Left ?? 0, "settings containing the removed inactive-overlay option still load");
+			}
 			AssertEqual(false, StrongestThresholdPolicy.IsExceeded(100, 50, PluginSettings.StrongestMetricAttack, 100), "attack must strictly exceed threshold");
 			AssertEqual(true, StrongestThresholdPolicy.IsExceeded(101, 50, PluginSettings.StrongestMetricAttack, 100), "attack above threshold passes");
 			AssertEqual(true, StrongestThresholdPolicy.IsExceeded(10, 101, PluginSettings.StrongestMetricHealth, 100), "health above threshold passes");
