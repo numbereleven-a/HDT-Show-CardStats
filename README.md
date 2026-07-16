@@ -59,7 +59,7 @@ Combat updates are optional. When enabled, ShowCardStats remembers the highest s
 
 The MVP overlay has its own opacity, background opacity, size, card image, position, position lock, and change-animation settings. You can also require a minimum selected stat before an MVP is shown.
 
-![MVP Card overlay](images/mvp_animation_2.gif)
+![MVP Card overlay](images/mvp_animation_3.gif)
 
 ## Why portraits are used instead of full card images
 
