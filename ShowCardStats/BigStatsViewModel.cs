@@ -32,6 +32,7 @@ namespace ShowCardStats
 		private long _currentHealth;
 		private bool _hasCurrentStats;
 		private Hearthstone_Deck_Tracker.Hearthstone.Card? _currentCard;
+		private Hearthstone_Deck_Tracker.Hearthstone.Card? _imageRequestCard;
 
 		public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -183,9 +184,9 @@ namespace ShowCardStats
 			ShowCardImage = showCardImage;
 			if(!visibilityChanged)
 			{
-				if(ShowCardImage)
+				if(ShowCardImage && !HasImageRequestFor(stats.Card))
 					SetCardImage(stats.Card);
-				else
+				else if(!ShowCardImage)
 					ClearCardImage();
 			}
 			UpdateFormattedStats();
@@ -202,13 +203,24 @@ namespace ShowCardStats
 		private void ClearCardImage()
 		{
 			Interlocked.Increment(ref _imageRequestId);
+			_imageRequestCard = null;
 			CardImage = null;
+		}
+
+		private bool HasImageRequestFor(Hearthstone_Deck_Tracker.Hearthstone.Card? card)
+		{
+			if(ReferenceEquals(_imageRequestCard, card))
+				return true;
+			if(_imageRequestCard == null || card == null || string.IsNullOrEmpty(_imageRequestCard.Id))
+				return false;
+			return string.Equals(_imageRequestCard.Id, card.Id, StringComparison.Ordinal);
 		}
 
 		private void SetCardImage(Hearthstone_Deck_Tracker.Hearthstone.Card? card)
 		{
 			if(IsDisposed)
 				return;
+			_imageRequestCard = card;
 			var requestId = Interlocked.Increment(ref _imageRequestId);
 			if(card == null)
 			{
@@ -219,7 +231,9 @@ namespace ShowCardStats
 			var portrait = AssetDownloaders.cardPortraitDownloader?.TryGetAssetData(card);
 			if(portrait != null)
 			{
-				CardImage = PreparePortraitImage(portrait);
+				var preparedPortrait = PreparePortraitImage(portrait);
+				if(preparedPortrait != null)
+					CardImage = preparedPortrait;
 				_ = ObserveAsync(LoadFullCardImageAsync(card, requestId));
 				return;
 			}
@@ -227,11 +241,15 @@ namespace ShowCardStats
 			var fullImage = AssetDownloaders.cardImageDownloader?.TryGetAssetData(card);
 			if(fullImage != null)
 			{
-				CardImage = PrepareFullCardImage(fullImage);
+				var preparedFullImage = PrepareFullCardImage(fullImage);
+				if(preparedFullImage != null)
+					CardImage = preparedFullImage;
 				return;
 			}
 
-			CardImage = PreparePortraitImage(AssetDownloaders.cardPortraitDownloader?.PlaceholderAsset);
+			var placeholder = PreparePortraitImage(AssetDownloaders.cardPortraitDownloader?.PlaceholderAsset);
+			if(placeholder != null)
+				CardImage = placeholder;
 			_ = ObserveAsync(LoadPortraitThenFullCardImageAsync(card, requestId));
 		}
 
@@ -250,8 +268,8 @@ namespace ShowCardStats
 				return;
 			}
 			var frozenPortrait = PreparePortraitImage(portrait);
-
-			await SetImageOnUiAsync(frozenPortrait, requestId);
+			if(frozenPortrait != null)
+				await SetImageOnUiAsync(frozenPortrait, requestId);
 			await LoadFullCardImageAsync(card, requestId);
 		}
 
@@ -265,8 +283,8 @@ namespace ShowCardStats
 			if(fullImage == null || IsDisposed || requestId != _imageRequestId)
 				return;
 			var frozenFullImage = PrepareFullCardImage(fullImage);
-
-			await SetImageOnUiAsync(frozenFullImage, requestId);
+			if(frozenFullImage != null)
+				await SetImageOnUiAsync(frozenFullImage, requestId);
 		}
 
 		private async Task SetImageOnUiAsync(ImageSource? image, int requestId)
@@ -301,6 +319,7 @@ namespace ShowCardStats
 				return;
 			Interlocked.Increment(ref _imageRequestId);
 			_currentCard = null;
+			_imageRequestCard = null;
 			CardImage = null;
 		}
 
@@ -323,31 +342,40 @@ namespace ShowCardStats
 		private static ImageSource? PrepareFullCardImage(ImageSource? image)
 		{
 			var frozenImage = FreezeIfPossible(image);
-			if(!(frozenImage is BitmapSource bitmap) || bitmap.PixelWidth <= 0 || bitmap.PixelHeight <= 0)
-				return frozenImage;
-
-			var cropHeight = (int)Math.Round(bitmap.PixelHeight * FullCardVisibleHeightRatio);
-			if(cropHeight <= 0 || cropHeight >= bitmap.PixelHeight)
+			if(!(frozenImage is BitmapSource bitmap))
 				return frozenImage;
 
 			try
 			{
-				return FreezeIfPossible(new CroppedBitmap(bitmap, new Int32Rect(0, 0, bitmap.PixelWidth, cropHeight)));
+				var width = bitmap.PixelWidth;
+				var height = bitmap.PixelHeight;
+				if(width <= 0 || height <= 0)
+					return frozenImage;
+				var cropHeight = (int)Math.Round(height * FullCardVisibleHeightRatio);
+				if(cropHeight <= 0 || cropHeight >= height)
+					return frozenImage;
+				return FreezeIfPossible(new CroppedBitmap(bitmap, new Int32Rect(0, 0, width, cropHeight)));
 			}
 			catch(ArgumentException)
 			{
 				return frozenImage;
+			}
+			catch(InvalidOperationException)
+			{
+				return null;
 			}
 		}
 
 		private static ImageSource? PreparePortraitImage(ImageSource? image)
 		{
 			var frozenImage = FreezeIfPossible(image);
-			if(!(frozenImage is BitmapSource bitmap) || bitmap.PixelWidth <= 0 || bitmap.PixelHeight <= 0)
+			if(!(frozenImage is BitmapSource bitmap))
 				return frozenImage;
 
 			try
 			{
+				if(bitmap.PixelWidth <= 0 || bitmap.PixelHeight <= 0)
+					return frozenImage;
 				var converted = new FormatConvertedBitmap(bitmap, PixelFormats.Bgra32, null, 0);
 				var width = converted.PixelWidth;
 				var height = converted.PixelHeight;
@@ -389,7 +417,7 @@ namespace ShowCardStats
 			}
 			catch(InvalidOperationException)
 			{
-				return frozenImage;
+				return null;
 			}
 		}
 

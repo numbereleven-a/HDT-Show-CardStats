@@ -50,6 +50,8 @@ namespace ShowCardStats.Tests
 			AssertEqual(true, new PluginSettings().StrongestChangeAnimationEnabled, "MVP change animation defaults to enabled");
 			AssertEqual(true, new PluginSettings().BackgroundBehindDetailsOnly, "selected card background defaults to details only");
 			AssertEqual(true, new PluginSettings().StrongestBackgroundBehindDetailsOnly, "MVP background defaults to details only");
+			AssertEqual("2.1", PluginVersion.FromAssemblyVersion(new Version(2, 1, 0, 0)).ToString(), "plugin version omits trailing assembly zeros");
+			AssertEqual("2.1.3", PluginVersion.FromAssemblyVersion(new Version(2, 1, 3, 0)).ToString(), "plugin version preserves patch releases");
 			AssertEqual(PluginSettings.StrongestMetricAttack, PluginSettings.CanonicalizeStrongestMetric("attack"), "attack metric casing is canonicalized");
 			AssertEqual(PluginSettings.StrongestMetricHealth, PluginSettings.CanonicalizeStrongestMetric("HEALTH"), "health metric casing is canonicalized");
 			AssertEqual(PluginSettings.StrongestMetricCombined, PluginSettings.CanonicalizeStrongestMetric("invalid"), "invalid metric falls back to combined");
@@ -84,6 +86,10 @@ namespace ShowCardStats.Tests
 			AssertEqual(false, StrongestRefreshPolicy.CanRefreshAutomatically(false, true, false, false, true), "disabled overlay blocks automatic refresh");
 			AssertEqual(false, StrongestRefreshPolicy.CanRefreshAutomatically(true, false, false, false, true), "non-battlegrounds mode blocks automatic refresh");
 			AssertEqual(false, StrongestRefreshPolicy.CanRefreshAutomatically(true, true, true, false, true), "menu blocks automatic refresh");
+			AssertEqual(true, StrongestRefreshPolicy.ShouldScheduleInitialRefresh(false, false, false, false, true, true), "enabling MVP schedules an initial refresh");
+			AssertEqual(false, StrongestRefreshPolicy.ShouldScheduleInitialRefresh(false, false, false, false, true, false), "disabling MVP does not schedule a refresh");
+			AssertEqual(false, StrongestRefreshPolicy.ShouldScheduleInitialRefresh(false, false, false, false, false, true), "unchanged MVP settings do not schedule a refresh");
+			AssertEqual(true, StrongestRefreshPolicy.ShouldScheduleInitialRefresh(true, false, false, false, false, true), "forced MVP refresh is scheduled");
 			AssertEqual(false, OverlayVisibilityPolicy.CanShow(false, false, true), "missing Hearthstone window hides overlays");
 			AssertEqual(false, OverlayVisibilityPolicy.CanShow(true, true, false), "minimized Hearthstone always hides overlays");
 			AssertEqual(false, OverlayVisibilityPolicy.CanShow(true, false, false), "inactive Hearthstone always hides overlays");

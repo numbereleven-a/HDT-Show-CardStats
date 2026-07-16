@@ -14,5 +14,20 @@ namespace ShowCardStats
 			       && !isInMenu
 			       && (!isCombatPhase || updateDuringCombat);
 		}
+
+		public static bool ShouldScheduleInitialRefresh(
+			bool forceRefresh,
+			bool metricChanged,
+			bool thresholdChanged,
+			bool canRefreshAfterCombatSettingChange,
+			bool enabledChanged,
+			bool enabled)
+		{
+			return forceRefresh
+			       || metricChanged
+			       || thresholdChanged
+			       || canRefreshAfterCombatSettingChange
+			       || (enabledChanged && enabled);
+		}
 	}
 }

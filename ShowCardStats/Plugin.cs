@@ -30,6 +30,8 @@ namespace ShowCardStats
 		private MenuItem? _menuItem;
 		private bool _loaded;
 		private bool _activationButtonWasDown;
+		private bool _overlayShortcutInProgress;
+		private DateTime _nextUpdateFailureLogUtc;
 		private bool _selectedHiddenBecauseHearthstoneInactive;
 		private bool _strongestHiddenBecauseHearthstoneInactive;
 		private bool _strongestHasStats;
@@ -42,12 +44,13 @@ namespace ShowCardStats
 		private double _appliedStrongestRefreshSeconds = 10;
 		private bool _appliedStrongestMinimumEnabled;
 		private long _appliedStrongestMinimumValue;
+		private bool _appliedStrongestOverlayEnabled;
 
 		public string Name => "ShowCardStats";
 		public string Description => "Shows movable Battlegrounds minion stat overlays with a configurable mouse shortcut.";
 		public string ButtonText => "Options";
 		public string Author => "Local";
-		public Version Version => new Version(2, 0, 1);
+		public Version Version => PluginVersion.FromAssemblyVersion(typeof(Plugin).Assembly.GetName().Version);
 		public MenuItem MenuItem => _menuItem ??= BuildMenu();
 
 		public void OnLoad()
@@ -70,6 +73,7 @@ namespace ShowCardStats
 		{
 			_loaded = false;
 			_activationButtonWasDown = false;
+			_overlayShortcutInProgress = false;
 			_selectedHiddenBecauseHearthstoneInactive = false;
 			_strongestHiddenBecauseHearthstoneInactive = false;
 			_strongestHasStats = false;
@@ -119,6 +123,22 @@ namespace ShowCardStats
 
 		public void OnUpdate()
 		{
+			try
+			{
+				OnUpdateCore();
+			}
+			catch(Exception ex)
+			{
+				var now = DateTime.UtcNow;
+				if(now < _nextUpdateFailureLogUtc)
+					return;
+				_nextUpdateFailureLogUtc = now.AddSeconds(30);
+				Diagnostics.Warn("Update failed: " + ex);
+			}
+		}
+
+		private void OnUpdateCore()
+		{
 			if(!_loaded)
 				return;
 
@@ -145,11 +165,8 @@ namespace ShowCardStats
 
 			if(!User32.IsHearthstoneInForeground())
 			{
-				if(IsOverlayBeingInteractedWith())
-				{
-					_activationButtonWasDown = false;
+				if(_overlayShortcutInProgress || IsOverlayBeingInteractedWith())
 					return;
-				}
 				HideOverlayForInactiveHearthstone(restoreOnReturn: true);
 				return;
 			}
@@ -177,13 +194,21 @@ namespace ShowCardStats
 		{
 			if(!_loaded)
 				return;
+			var activationButtonDown = (GetAsyncKeyState(GetActivationVirtualKey()) & 0x8000) != 0;
+			if(_overlayShortcutInProgress)
+			{
+				_activationButtonWasDown = activationButtonDown;
+				if(!activationButtonDown)
+					_overlayShortcutInProgress = false;
+				return;
+			}
 			var game = Core.Game;
 			var canActivate = game != null
 			                  && !game.IsInMenu
 			                  && game.IsBattlegroundsMatch
 			                  && User32.GetHearthstoneWindow() != IntPtr.Zero
 			                  && User32.IsHearthstoneInForeground();
-			var isDown = canActivate && (GetAsyncKeyState(GetActivationVirtualKey()) & 0x8000) != 0;
+			var isDown = canActivate && activationButtonDown;
 			if(isDown && !_activationButtonWasDown && IsActivationModifierDown() && !IsOverlayBeingInteractedWith())
 				SafeTryShowStatsFromRightClick();
 			_activationButtonWasDown = isDown;
@@ -446,6 +471,7 @@ namespace ShowCardStats
 			var refreshIntervalChanged = Math.Abs(_appliedStrongestRefreshSeconds - _settings.StrongestRefreshSeconds) > 0.001;
 			var thresholdChanged = _appliedStrongestMinimumEnabled != _settings.StrongestMinimumEnabled
 			                       || _appliedStrongestMinimumValue != _settings.StrongestMinimumValue;
+			var enabledChanged = _appliedStrongestOverlayEnabled != _settings.StrongestOverlayEnabled;
 			if(metricChanged)
 			{
 				_combatBestStats = null;
@@ -456,6 +482,7 @@ namespace ShowCardStats
 			_appliedStrongestRefreshSeconds = _settings.StrongestRefreshSeconds;
 			_appliedStrongestMinimumEnabled = _settings.StrongestMinimumEnabled;
 			_appliedStrongestMinimumValue = _settings.StrongestMinimumValue;
+			_appliedStrongestOverlayEnabled = _settings.StrongestOverlayEnabled;
 
 			if(!_settings.StrongestOverlayEnabled)
 			{
@@ -474,7 +501,13 @@ namespace ShowCardStats
 			var canRefreshAfterCombatSettingChange = combatSettingChanged
 			                                         && _settings.StrongestUpdateDuringCombat
 			                                         && game?.IsBattlegroundsCombatPhase == true;
-			if(forceRefresh || metricChanged || thresholdChanged || canRefreshAfterCombatSettingChange)
+			if(StrongestRefreshPolicy.ShouldScheduleInitialRefresh(
+				forceRefresh,
+				metricChanged,
+				thresholdChanged,
+				canRefreshAfterCombatSettingChange,
+				enabledChanged,
+				_settings.StrongestOverlayEnabled))
 				ScheduleStrongestInitialRefresh();
 		}
 
@@ -696,7 +729,7 @@ namespace ShowCardStats
 
 		private void RefreshStrongestByUser()
 		{
-			_activationButtonWasDown = true;
+			BeginOverlayShortcutInteraction();
 			_strongestWindow?.PlayRefreshAnimation();
 			SafeTryRefreshStrongest(manual: true);
 			RestartStrongestRefreshTimer();
@@ -704,10 +737,10 @@ namespace ShowCardStats
 
 		private void HideStrongestByUser()
 		{
+			BeginOverlayShortcutInteraction();
 			InvokeOnUi(() =>
 			{
 				_strongestHiddenBecauseHearthstoneInactive = false;
-				_activationButtonWasDown = true;
 				if(_strongestWindow?.IsVisible != true)
 					return;
 				_strongestWindow.Hide();
@@ -803,10 +836,10 @@ namespace ShowCardStats
 
 		private void HideOverlayByUser()
 		{
+			BeginOverlayShortcutInteraction();
 			InvokeOnUi(() =>
 			{
 				_selectedHiddenBecauseHearthstoneInactive = false;
-				_activationButtonWasDown = true;
 				StopAutoCloseTimer();
 				if(_window == null)
 					return;
@@ -879,6 +912,12 @@ namespace ShowCardStats
 		private bool IsOverlayBeingInteractedWith()
 		{
 			return IsWindowBeingInteractedWith(_window) || IsWindowBeingInteractedWith(_strongestWindow);
+		}
+
+		private void BeginOverlayShortcutInteraction()
+		{
+			_overlayShortcutInProgress = true;
+			_activationButtonWasDown = true;
 		}
 
 		private static bool IsWindowBeingInteractedWith(Window? window)
