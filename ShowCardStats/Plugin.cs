@@ -47,9 +47,9 @@ namespace ShowCardStats
 		private bool _appliedStrongestOverlayEnabled;
 
 		public string Name => "ShowCardStats";
-		public string Description => "Shows movable Battlegrounds minion stat overlays with a configurable mouse shortcut.";
-		public string ButtonText => "Options";
-		public string Author => "Local";
+		public string Description => "Shows movable Battlegrounds minion stat overlays with a configurable mouse shortcut.\nGitHub: https://github.com/numbereleven-a/HDT-Show-CardStats";
+		public string ButtonText => "Settings";
+		public string Author => "numbereleven-a";
 		public Version Version => PluginVersion.FromAssemblyVersion(typeof(Plugin).Assembly.GetName().Version);
 		public MenuItem MenuItem => _menuItem ??= BuildMenu();
 
