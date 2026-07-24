@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -15,6 +16,11 @@ namespace ShowCardStats
 		private const double FullCardVisibleHeightRatio = 347.0 / 388.0;
 		private const double WhitePortraitColumnRatio = 0.98;
 		private const byte WhitePortraitChannelThreshold = 235;
+		private const int MaximumPreparedImageCacheEntries = 64;
+		private const string PlaceholderCacheKey = "placeholder:portrait";
+		private static readonly object PreparedImageCacheSync = new object();
+		private static readonly Dictionary<string, ImageSource> PreparedImageCache = new Dictionary<string, ImageSource>(StringComparer.Ordinal);
+		private static readonly Queue<string> PreparedImageCacheOrder = new Queue<string>();
 		private ImageSource? _cardImage;
 		private string _overlayLabel = string.Empty;
 		private string _cardName = "Unknown";
@@ -23,6 +29,8 @@ namespace ShowCardStats
 		private double _fontSize = 30;
 		private double _scale = 1.0;
 		private double _backgroundOpacity = 0.9;
+		private Brush? _backgroundBrush;
+		private Brush? _borderBrush;
 		private bool _backgroundBehindDetailsOnly;
 		private int _imageRequestId;
 		private int _disposed;
@@ -93,6 +101,8 @@ namespace ShowCardStats
 			{
 				if(SetField(ref _backgroundOpacity, value))
 				{
+					_backgroundBrush = null;
+					_borderBrush = null;
 					OnPropertyChanged(nameof(BackgroundBrush));
 					OnPropertyChanged(nameof(BorderBrush));
 					OnPropertyChanged(nameof(RootBackgroundBrush));
@@ -151,8 +161,8 @@ namespace ShowCardStats
 		{
 			get
 			{
-				var alpha = (byte)(System.Math.Max(0, System.Math.Min(1, BackgroundOpacity)) * 255);
-				return new SolidColorBrush(Color.FromArgb(alpha, 21, 22, 26));
+				return _backgroundBrush ??= CreateFrozenBrush(
+					Color.FromArgb(OpacityAlpha(255), 21, 22, 26));
 			}
 		}
 
@@ -160,8 +170,8 @@ namespace ShowCardStats
 		{
 			get
 			{
-				var alpha = (byte)(System.Math.Max(0, System.Math.Min(1, BackgroundOpacity)) * 128);
-				return new SolidColorBrush(Color.FromArgb(alpha, 255, 255, 255));
+				return _borderBrush ??= CreateFrozenBrush(
+					Color.FromArgb(OpacityAlpha(128), 255, 255, 255));
 			}
 		}
 
@@ -169,6 +179,18 @@ namespace ShowCardStats
 		public Brush RootBorderBrush => BackgroundBehindDetailsOnly ? Brushes.Transparent : BorderBrush;
 		public Brush DetailsBackgroundBrush => BackgroundBehindDetailsOnly ? BackgroundBrush : Brushes.Transparent;
 		public Brush DetailsBorderBrush => BackgroundBehindDetailsOnly ? BorderBrush : Brushes.Transparent;
+
+		private byte OpacityAlpha(int maximum)
+		{
+			return (byte)(System.Math.Max(0, System.Math.Min(1, BackgroundOpacity)) * maximum);
+		}
+
+		private static Brush CreateFrozenBrush(Color color)
+		{
+			var brush = new SolidColorBrush(color);
+			brush.Freeze();
+			return brush;
+		}
 
 		public void Update(ResolvedStats stats, string numberSeparator, bool showCardImage)
 		{
@@ -231,26 +253,88 @@ namespace ShowCardStats
 			var portrait = AssetDownloaders.cardPortraitDownloader?.TryGetAssetData(card);
 			if(portrait != null)
 			{
-				var preparedPortrait = PreparePortraitImage(portrait);
-				if(preparedPortrait != null)
+				var cacheKey = GetPreparedImageCacheKey(card, fullCard: false);
+				if(TryGetPreparedImage(cacheKey, out var preparedPortrait))
+				{
 					CardImage = preparedPortrait;
-				_ = ObserveAsync(LoadFullCardImageAsync(card, requestId));
+					_ = ObserveAsync(LoadFullCardImageAsync(card, requestId));
+				}
+				else
+				{
+					CardImage = null;
+					_ = ObserveAsync(PreparePortraitThenLoadFullCardImageAsync(card, portrait, requestId));
+				}
 				return;
 			}
 
 			var fullImage = AssetDownloaders.cardImageDownloader?.TryGetAssetData(card);
 			if(fullImage != null)
 			{
-				var preparedFullImage = PrepareFullCardImage(fullImage);
-				if(preparedFullImage != null)
+				var cacheKey = GetPreparedImageCacheKey(card, fullCard: true);
+				if(TryGetPreparedImage(cacheKey, out var preparedFullImage))
 					CardImage = preparedFullImage;
+				else
+				{
+					CardImage = null;
+					_ = ObserveAsync(PrepareFullCardImageAsync(card, fullImage, requestId));
+				}
 				return;
 			}
 
-			var placeholder = PreparePortraitImage(AssetDownloaders.cardPortraitDownloader?.PlaceholderAsset);
-			if(placeholder != null)
+			if(TryGetPreparedImage(PlaceholderCacheKey, out var placeholder))
+			{
 				CardImage = placeholder;
-			_ = ObserveAsync(LoadPortraitThenFullCardImageAsync(card, requestId));
+				_ = ObserveAsync(LoadPortraitThenFullCardImageAsync(card, requestId));
+			}
+			else
+			{
+				CardImage = null;
+				_ = ObserveAsync(PreparePlaceholderThenLoadCardImageAsync(card, requestId));
+			}
+		}
+
+		private async Task PreparePortraitThenLoadFullCardImageAsync(
+			Hearthstone_Deck_Tracker.Hearthstone.Card card,
+			ImageSource portrait,
+			int requestId)
+		{
+			var preparedPortrait = await PrepareImageAsync(
+				portrait,
+				GetPreparedImageCacheKey(card, fullCard: false),
+				fullCard: false);
+			if(IsDisposed || requestId != _imageRequestId)
+				return;
+			if(preparedPortrait != null)
+				await SetImageOnUiAsync(preparedPortrait, requestId);
+			await LoadFullCardImageAsync(card, requestId);
+		}
+
+		private async Task PrepareFullCardImageAsync(
+			Hearthstone_Deck_Tracker.Hearthstone.Card card,
+			ImageSource fullImage,
+			int requestId)
+		{
+			var preparedFullImage = await PrepareImageAsync(
+				fullImage,
+				GetPreparedImageCacheKey(card, fullCard: true),
+				fullCard: true);
+			if(preparedFullImage != null && !IsDisposed && requestId == _imageRequestId)
+				await SetImageOnUiAsync(preparedFullImage, requestId);
+		}
+
+		private async Task PreparePlaceholderThenLoadCardImageAsync(
+			Hearthstone_Deck_Tracker.Hearthstone.Card card,
+			int requestId)
+		{
+			var placeholder = await PrepareImageAsync(
+				AssetDownloaders.cardPortraitDownloader?.PlaceholderAsset,
+				PlaceholderCacheKey,
+				fullCard: false);
+			if(IsDisposed || requestId != _imageRequestId)
+				return;
+			if(placeholder != null)
+				await SetImageOnUiAsync(placeholder, requestId);
+			await LoadPortraitThenFullCardImageAsync(card, requestId);
 		}
 
 		private async Task LoadPortraitThenFullCardImageAsync(Hearthstone_Deck_Tracker.Hearthstone.Card card, int requestId)
@@ -267,9 +351,12 @@ namespace ShowCardStats
 				await LoadFullCardImageAsync(card, requestId);
 				return;
 			}
-			var frozenPortrait = PreparePortraitImage(portrait);
-			if(frozenPortrait != null)
-				await SetImageOnUiAsync(frozenPortrait, requestId);
+			var preparedPortrait = await PrepareImageAsync(
+				portrait,
+				GetPreparedImageCacheKey(card, fullCard: false),
+				fullCard: false);
+			if(preparedPortrait != null && !IsDisposed && requestId == _imageRequestId)
+				await SetImageOnUiAsync(preparedPortrait, requestId);
 			await LoadFullCardImageAsync(card, requestId);
 		}
 
@@ -282,9 +369,79 @@ namespace ShowCardStats
 				: await AssetDownloaders.cardImageDownloader.GetAssetData(card);
 			if(fullImage == null || IsDisposed || requestId != _imageRequestId)
 				return;
-			var frozenFullImage = PrepareFullCardImage(fullImage);
-			if(frozenFullImage != null)
-				await SetImageOnUiAsync(frozenFullImage, requestId);
+			var preparedFullImage = await PrepareImageAsync(
+				fullImage,
+				GetPreparedImageCacheKey(card, fullCard: true),
+				fullCard: true);
+			if(preparedFullImage != null && !IsDisposed && requestId == _imageRequestId)
+				await SetImageOnUiAsync(preparedFullImage, requestId);
+		}
+
+		private static Task<ImageSource?> PrepareImageAsync(ImageSource? image, string? cacheKey, bool fullCard)
+		{
+			if(TryGetPreparedImage(cacheKey, out var cached))
+				return Task.FromResult<ImageSource?>(cached);
+
+			var frozenImage = FreezeIfPossible(image);
+			if(frozenImage is BitmapSource bitmap && bitmap.IsFrozen)
+			{
+				return Task.Run(() =>
+				{
+					var prepared = fullCard
+						? PrepareFullCardImage(bitmap)
+						: PreparePortraitImage(bitmap);
+					AddPreparedImage(cacheKey, prepared);
+					return prepared;
+				});
+			}
+
+			var fallback = fullCard
+				? PrepareFullCardImage(frozenImage)
+				: PreparePortraitImage(frozenImage);
+			AddPreparedImage(cacheKey, fallback);
+			return Task.FromResult(fallback);
+		}
+
+		private static string? GetPreparedImageCacheKey(
+			Hearthstone_Deck_Tracker.Hearthstone.Card card,
+			bool fullCard)
+		{
+			return string.IsNullOrWhiteSpace(card.Id)
+				? null
+				: card.Id + (fullCard ? ":full" : ":portrait");
+		}
+
+		private static bool TryGetPreparedImage(string? cacheKey, out ImageSource image)
+		{
+			if(cacheKey != null)
+			{
+				lock(PreparedImageCacheSync)
+				{
+					if(PreparedImageCache.TryGetValue(cacheKey, out var cached))
+					{
+						image = cached;
+						return true;
+					}
+				}
+			}
+			image = null!;
+			return false;
+		}
+
+		private static void AddPreparedImage(string? cacheKey, ImageSource? image)
+		{
+			if(cacheKey == null || image == null)
+				return;
+			lock(PreparedImageCacheSync)
+			{
+				if(PreparedImageCache.ContainsKey(cacheKey))
+					return;
+				while(PreparedImageCache.Count >= MaximumPreparedImageCacheEntries
+				      && PreparedImageCacheOrder.Count > 0)
+					PreparedImageCache.Remove(PreparedImageCacheOrder.Dequeue());
+				PreparedImageCache[cacheKey] = image;
+				PreparedImageCacheOrder.Enqueue(cacheKey);
+			}
 		}
 
 		private async Task SetImageOnUiAsync(ImageSource? image, int requestId)

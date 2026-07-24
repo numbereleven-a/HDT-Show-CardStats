@@ -1,7 +1,9 @@
 using System;
+using System.Diagnostics;
 using System.Globalization;
-using System.Reflection;
+using System.Threading;
 using System.Windows;
+using System.Windows.Documents;
 using System.Windows.Input;
 
 namespace ShowCardStats
@@ -41,6 +43,10 @@ namespace ShowCardStats
 		private readonly Action _resetAllPositions;
 		private readonly NumberSeparatorChoice[] _separatorChoices;
 		private readonly StrongestMetricChoice[] _strongestMetricChoices;
+		private readonly Version _installedVersion;
+		private readonly VersionChecker _versionChecker = new VersionChecker();
+		private CancellationTokenSource? _updateCheckCancellation;
+		private bool _closed;
 		private bool _loading = true;
 		private bool _dirty;
 		private const double DefaultWindowWidth = 460;
@@ -76,8 +82,85 @@ namespace ShowCardStats
 				new StrongestMetricChoice(PluginSettings.StrongestMetricCombined, "Highest combined stats"),
 			};
 			StrongestMetricComboBox.ItemsSource = _strongestMetricChoices;
-			VersionValue.Text = "Version " + GetDisplayVersion();
+			_installedVersion = PluginVersion.FromAssemblyVersion(typeof(Plugin).Assembly.GetName().Version);
+			SetVersionStatus();
+			CompatibilityWarning.Visibility = HdtBoardHitTestApi.IsBindingUnsupported ? Visibility.Visible : Visibility.Collapsed;
 			LoadSettingsIntoControls();
+		}
+
+		private async void CheckForUpdatesButton_OnClick(object sender, RoutedEventArgs e)
+		{
+			if(_updateCheckCancellation != null)
+				return;
+			var cancellation = new CancellationTokenSource();
+			_updateCheckCancellation = cancellation;
+			CheckForUpdatesButton.IsEnabled = false;
+			SetVersionStatus("checking...");
+			try
+			{
+				var result = await _versionChecker.CheckAsync(_installedVersion, cancellation.Token);
+				if(_closed || cancellation.IsCancellationRequested)
+					return;
+				if(result.UpdateAvailable)
+					SetUpdateAvailableStatus(result.DisplayVersion);
+				else
+					SetVersionStatus("latest");
+			}
+			catch(OperationCanceledException) when(cancellation.IsCancellationRequested)
+			{
+			}
+			catch(Exception ex)
+			{
+				if(!_closed)
+					SetVersionStatus("check failed");
+				Diagnostics.Warn("Update check failed: " + ex.GetType().Name + ": " + ex.Message);
+			}
+			finally
+			{
+				if(ReferenceEquals(_updateCheckCancellation, cancellation))
+				{
+					_updateCheckCancellation = null;
+					if(!_closed)
+						CheckForUpdatesButton.IsEnabled = true;
+				}
+				cancellation.Dispose();
+			}
+		}
+
+		private void SetVersionStatus(string? status = null)
+		{
+			VersionValue.Inlines.Clear();
+			VersionValue.Text = "Version " + _installedVersion
+			                    + (string.IsNullOrEmpty(status) ? string.Empty : " \u2014 " + status);
+		}
+
+		private void SetUpdateAvailableStatus(string availableVersion)
+		{
+			VersionValue.Text = string.Empty;
+			VersionValue.Inlines.Clear();
+			VersionValue.Inlines.Add(new Run("Version " + _installedVersion + " \u2014 "));
+			var link = new Hyperlink(new Run("update " + availableVersion + " available"))
+			{
+				ToolTip = "Open the latest release download page",
+			};
+			link.Click += OpenLatestRelease_OnClick;
+			VersionValue.Inlines.Add(link);
+		}
+
+		private static void OpenLatestRelease_OnClick(object sender, RoutedEventArgs e)
+		{
+			try
+			{
+				Process.Start(new ProcessStartInfo
+				{
+					FileName = VersionChecker.LatestReleasePageUri.AbsoluteUri,
+					UseShellExecute = true,
+				});
+			}
+			catch(Exception ex)
+			{
+				Diagnostics.Warn("Could not open the latest release page: " + ex.GetType().Name + ": " + ex.Message);
+			}
 		}
 
 		private void LoadSettingsIntoControls()
@@ -420,6 +503,10 @@ namespace ShowCardStats
 
 		protected override void OnClosed(EventArgs e)
 		{
+			_closed = true;
+			var cancellation = _updateCheckCancellation;
+			_updateCheckCancellation = null;
+			cancellation?.Cancel();
 			SaveIfDirty();
 			base.OnClosed(e);
 		}
@@ -437,7 +524,7 @@ namespace ShowCardStats
 			if(!_dirty)
 				return;
 			_settings.Normalize();
-			_settings.Save();
+			_settings.SaveDeferred();
 			_dirty = false;
 		}
 
@@ -453,9 +540,5 @@ namespace ShowCardStats
 			MvpRefreshIntervalValue.Text = $"{_settings.StrongestRefreshSeconds:0}s";
 		}
 
-		private static string GetDisplayVersion()
-			=> typeof(Plugin).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
-			   ?? typeof(Plugin).Assembly.GetName().Version?.ToString()
-			   ?? "2.0.1";
 	}
 }

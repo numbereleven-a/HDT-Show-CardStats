@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Hearthstone_Deck_Tracker.Utility.Logging;
 
 namespace ShowCardStats
@@ -6,10 +7,13 @@ namespace ShowCardStats
 	{
 		private const string Prefix = "[ShowCardStats] ";
 
-		public static void Debug(string message) => Log.Debug(Prefix + message);
+		public static void Debug(string message, [CallerMemberName] string caller = "")
+			=> Log.Debug(Prefix + message, caller, string.Empty);
 
-		public static void Info(string message) => Log.Info(Prefix + message);
+		public static void Info(string message, [CallerMemberName] string caller = "")
+			=> Log.Info(Prefix + message, caller, string.Empty);
 
-		public static void Warn(string message) => Log.Warn(Prefix + message);
+		public static void Warn(string message, [CallerMemberName] string caller = "")
+			=> Log.Warn(Prefix + message, caller, string.Empty);
 	}
 }

@@ -13,10 +13,8 @@ namespace ShowCardStats
 			if(game == null || !game.IsBattlegroundsMatch || game.Player == null)
 				return false;
 
-			var board = game.Player.Board
-				.Where(x => x.TakesBoardSlot && x.IsInPlay && x.IsMinion)
-				.OrderBy(x => x.ZonePosition)
-				.ToList();
+			if(!BoardEntitySnapshot.TryCreate(game.Player, entity => entity.IsMinion, out var board))
+				return false;
 			if(board.Count == 0)
 				return false;
 

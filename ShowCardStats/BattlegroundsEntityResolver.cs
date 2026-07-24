@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Shapes;
@@ -90,7 +89,8 @@ namespace ShowCardStats
 				if(targets == null)
 					return false;
 
-				var board = GetBoardSlots(side).ToList();
+				if(!TryGetBoardSlots(side, out var board))
+					return false;
 				var index = 0;
 				foreach(var ellipse in targets)
 				{
@@ -118,14 +118,10 @@ namespace ShowCardStats
 			return true;
 		}
 
-		private static IEnumerable<Entity> GetBoardSlots(BoardSide side)
+		private static bool TryGetBoardSlots(BoardSide side, out List<Entity> board)
 		{
 			var player = side == BoardSide.Player ? Core.Game.Player : Core.Game.Opponent;
-			if(player == null)
-				return Enumerable.Empty<Entity>();
-			return player.Board
-				.Where(x => x.TakesBoardSlot && x.IsInPlay)
-				.OrderBy(x => x.ZonePosition);
+			return BoardEntitySnapshot.TryCreate(player, additionalFilter: null, out board);
 		}
 	}
 }

@@ -27,6 +27,7 @@ namespace ShowCardStats
 		private DispatcherTimer? _autoCloseTimer;
 		private DispatcherTimer? _strongestRefreshTimer;
 		private DispatcherTimer? _strongestInitialRefreshTimer;
+		private Dispatcher? _uiDispatcher;
 		private MenuItem? _menuItem;
 		private bool _loaded;
 		private bool _activationButtonWasDown;
@@ -55,6 +56,8 @@ namespace ShowCardStats
 
 		public void OnLoad()
 		{
+			_uiDispatcher = Application.Current?.Dispatcher
+			                ?? throw new InvalidOperationException("HDT UI dispatcher is unavailable.");
 			_settings = PluginSettings.Load();
 			_viewModel = new BigStatsViewModel { FontSize = _settings.FontSize, Scale = _settings.Scale };
 			_strongestViewModel = new BigStatsViewModel { FontSize = _settings.FontSize, Scale = _settings.StrongestScale, OverlayLabel = "MVP" };
@@ -62,7 +65,6 @@ namespace ShowCardStats
 			_loaded = true;
 			InvokeOnUi(() =>
 			{
-				StartActivationPolling();
 				ApplySettingsToOverlays();
 				ApplyStrongestRefreshSettings(forceRefresh: true);
 			});
@@ -112,7 +114,8 @@ namespace ShowCardStats
 				viewModel?.Dispose();
 				strongestViewModel?.Dispose();
 			});
-			_settings.Save();
+			_settings.FlushAndStopDeferredSaves();
+			_uiDispatcher = null;
 			Diagnostics.Info("Unloaded.");
 		}
 
@@ -145,9 +148,11 @@ namespace ShowCardStats
 			var game = Core.Game;
 			if(game == null || game.IsInMenu || !game.IsBattlegroundsMatch)
 			{
+				SetActivationPolling(false);
 				HideAllOverlays();
 				return;
 			}
+			SetActivationPolling(_settings.SelectedCardOverlayEnabled);
 
 			UpdateStrongestPhaseState(game.IsBattlegroundsCombatPhase);
 
@@ -176,9 +181,26 @@ namespace ShowCardStats
 		private void StartActivationPolling()
 		{
 			StopActivationPolling();
-			_activationTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+			_activationTimer = new DispatcherTimer(DispatcherPriority.Input)
+			{
+				Interval = TimeSpan.FromMilliseconds(16),
+			};
 			_activationTimer.Tick += ActivationTimerOnTick;
 			_activationTimer.Start();
+		}
+
+		private void SetActivationPolling(bool enabled)
+		{
+			InvokeOnUi(() =>
+			{
+				if(enabled)
+				{
+					if(_activationTimer == null)
+						StartActivationPolling();
+				}
+				else
+					StopActivationPolling();
+			});
 		}
 
 		private void StopActivationPolling()
@@ -191,6 +213,19 @@ namespace ShowCardStats
 		}
 
 		private void ActivationTimerOnTick(object? sender, EventArgs e)
+		{
+			try
+			{
+				ActivationTimerOnTickCore();
+			}
+			catch(Exception ex)
+			{
+				_activationButtonWasDown = false;
+				Diagnostics.Warn("Activation polling failed: " + ex);
+			}
+		}
+
+		private void ActivationTimerOnTickCore()
 		{
 			if(!_loaded)
 				return;
@@ -252,7 +287,7 @@ namespace ShowCardStats
 		{
 			if(!_settings.SelectedCardOverlayEnabled)
 				return;
-			Application.Current.Dispatcher.Invoke(() =>
+			InvokeOnUi(() =>
 			{
 				if(!_settings.SelectedCardOverlayEnabled)
 					return;
@@ -314,7 +349,7 @@ namespace ShowCardStats
 				HideSelectedCardOverlayForSetting();
 				return;
 			}
-			Application.Current.Dispatcher.Invoke(() =>
+			InvokeOnUi(() =>
 			{
 				EnsureWindow();
 				if(_window!.IsVisible)
@@ -345,7 +380,7 @@ namespace ShowCardStats
 
 		private void ResetPosition()
 		{
-			Application.Current.Dispatcher.Invoke(() =>
+			InvokeOnUi(() =>
 			{
 				_settings.Left = 120;
 				_settings.Top = 120;
@@ -356,13 +391,13 @@ namespace ShowCardStats
 					_window.SavePosition();
 				}
 				else
-					_settings.Save();
+					_settings.SaveDeferred();
 			});
 		}
 
 		private void ResetStrongestPosition()
 		{
-			Application.Current.Dispatcher.Invoke(() =>
+			InvokeOnUi(() =>
 			{
 				_settings.StrongestLeft = 360;
 				_settings.StrongestTop = 120;
@@ -373,13 +408,13 @@ namespace ShowCardStats
 					_strongestWindow.SavePosition();
 				}
 				else
-					_settings.Save();
+					_settings.SaveDeferred();
 			});
 		}
 
 		private void ShowOptions()
 		{
-			Application.Current.Dispatcher.Invoke(() =>
+			InvokeOnUi(() =>
 			{
 				if(_settingsWindow != null)
 				{
@@ -934,10 +969,12 @@ namespace ShowCardStats
 			}
 		}
 
-		private static void InvokeOnUi(Action action)
+		private void InvokeOnUi(Action action)
 		{
-			var dispatcher = Application.Current?.Dispatcher;
-			if(dispatcher == null || dispatcher.CheckAccess())
+			var dispatcher = _uiDispatcher;
+			if(dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+				return;
+			if(dispatcher.CheckAccess())
 				action();
 			else
 				dispatcher.Invoke(action);

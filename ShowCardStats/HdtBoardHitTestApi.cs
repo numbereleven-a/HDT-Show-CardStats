@@ -17,6 +17,9 @@ namespace ShowCardStats
 		private static HdtBoardHitTestApi? _boundApi;
 		private static bool _bindingFailed;
 		private static int _compatibilityWarningLogged;
+		private static long _nextInvocationWarningTicks;
+
+		public static bool IsBindingUnsupported { get; private set; }
 
 		private HdtBoardHitTestApi(Type overlayType)
 		{
@@ -90,7 +93,7 @@ namespace ShowCardStats
 				catch(Exception ex)
 				{
 					_bindingFailed = true;
-					LogCompatibilityFailure(ex);
+					LogBindingFailure(ex);
 					return null;
 				}
 			}
@@ -101,8 +104,9 @@ namespace ShowCardStats
 			return type.GetField(name, Flags) ?? throw new MissingFieldException(type.FullName, name);
 		}
 
-		private static void LogCompatibilityFailure(Exception ex)
+		private static void LogBindingFailure(Exception ex)
 		{
+			IsBindingUnsupported = true;
 			if(Interlocked.Exchange(ref _compatibilityWarningLogged, 1) != 0)
 				return;
 			var hdtVersion = typeof(Core).Assembly.GetName().Version?.ToString() ?? "unknown";
@@ -111,7 +115,14 @@ namespace ShowCardStats
 
 		public static void LogInvocationFailure(Exception ex)
 		{
-			LogCompatibilityFailure(ex);
+			var nowTicks = DateTime.UtcNow.Ticks;
+			var nextTicks = Interlocked.Read(ref _nextInvocationWarningTicks);
+			if(nowTicks < nextTicks)
+				return;
+			var newNextTicks = DateTime.UtcNow.AddMinutes(10).Ticks;
+			if(Interlocked.CompareExchange(ref _nextInvocationWarningTicks, newNextTicks, nextTicks) != nextTicks)
+				return;
+			Diagnostics.Warn("HDT overlay invocation failed: " + ex);
 		}
 	}
 }

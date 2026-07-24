@@ -52,6 +52,16 @@ namespace ShowCardStats.Tests
 			AssertEqual(true, new PluginSettings().StrongestBackgroundBehindDetailsOnly, "MVP background defaults to details only");
 			AssertEqual("2.1", PluginVersion.FromAssemblyVersion(new Version(2, 1, 0, 0)).ToString(), "plugin version omits trailing assembly zeros");
 			AssertEqual("2.1.3", PluginVersion.FromAssemblyVersion(new Version(2, 1, 3, 0)).ToString(), "plugin version preserves patch releases");
+			AssertEqual(true, ReleaseVersion.TryParseTag("v2.8", out var release28, out var release28Display), "two-part release tag parses");
+			AssertEqual("2.8", release28Display, "release display omits v prefix");
+			AssertEqual(new Version(2, 8, 0, 0), release28, "missing release components normalize to zero");
+			AssertEqual(true, ReleaseVersion.TryParseTag("2.8.1.0", out var release281, out _), "four-part release tag parses");
+			AssertEqual(true, ReleaseVersion.IsNewer(release281, release28), "patch release is newer");
+			AssertEqual(false, ReleaseVersion.IsNewer(new Version(2, 8), new Version(2, 8, 0, 0)), "equivalent release versions compare equally");
+			AssertEqual(true, ReleaseVersion.TryParseTag("v2.8.1-beta.1", out var prereleaseCore, out var prereleaseDisplay), "release tag suffix parses");
+			AssertEqual(new Version(2, 8, 1, 0), prereleaseCore, "release suffix does not affect stable core comparison");
+			AssertEqual("2.8.1-beta.1", prereleaseDisplay, "release suffix is preserved for display");
+			AssertEqual(false, ReleaseVersion.TryParseTag("release-2.8", out _, out _), "unsupported release tag is rejected");
 			AssertEqual(PluginSettings.StrongestMetricAttack, PluginSettings.CanonicalizeStrongestMetric("attack"), "attack metric casing is canonicalized");
 			AssertEqual(PluginSettings.StrongestMetricHealth, PluginSettings.CanonicalizeStrongestMetric("HEALTH"), "health metric casing is canonicalized");
 			AssertEqual(PluginSettings.StrongestMetricCombined, PluginSettings.CanonicalizeStrongestMetric("invalid"), "invalid metric falls back to combined");
@@ -153,7 +163,7 @@ namespace ShowCardStats.Tests
 			AssertEqual(0.9d, invalidNumericSettings.BackgroundOpacity, "invalid background opacity falls back");
 			AssertEqual(30d, invalidNumericSettings.FontSize, "invalid font size falls back");
 			AssertEqual(1d, invalidNumericSettings.Scale, "invalid scale falls back");
-			AssertEqual(0d, invalidNumericSettings.AutoCloseSeconds, "invalid auto close falls back");
+			AssertEqual(5d, invalidNumericSettings.AutoCloseSeconds, "invalid auto close falls back");
 			AssertEqual(360d, invalidNumericSettings.StrongestLeft, "invalid strongest left position falls back");
 			AssertEqual(120d, invalidNumericSettings.StrongestTop, "invalid strongest top position falls back");
 			AssertEqual(0.94d, invalidNumericSettings.StrongestOpacity, "invalid MVP opacity falls back");

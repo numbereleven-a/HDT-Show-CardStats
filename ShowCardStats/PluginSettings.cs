@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 using System.Xml.Serialization;
 using Hearthstone_Deck_Tracker;
 
@@ -8,8 +9,13 @@ namespace ShowCardStats
 	public sealed class PluginSettings
 	{
 		private const int CurrentSettingsVersion = 1509;
+		private const int DeferredSaveDelayMilliseconds = 750;
 		public const long MaximumDisplayedStat = 2147483647L;
 		private static readonly object SaveSync = new object();
+		private readonly object _deferredSaveSync = new object();
+		private Timer? _deferredSaveTimer;
+		private PluginSettings? _pendingSaveSnapshot;
+		private bool _deferredSavesStopped;
 		public const string SeparatorNone = "None";
 		public const string SeparatorDot = "Dot";
 		public const string SeparatorComma = "Comma";
@@ -109,7 +115,7 @@ namespace ShowCardStats
 			if(!IsFinite(StrongestScale) || StrongestScale < 0.7 || StrongestScale > 2.0)
 				StrongestScale = 1.0;
 			if(!IsFinite(AutoCloseSeconds) || AutoCloseSeconds < 0 || AutoCloseSeconds > 60)
-				AutoCloseSeconds = 0;
+				AutoCloseSeconds = 5;
 			if(!IsFinite(StrongestRefreshSeconds) || StrongestRefreshSeconds < 1 || StrongestRefreshSeconds > 60)
 				StrongestRefreshSeconds = 10;
 			if(StrongestMinimumValue < 0 || StrongestMinimumValue > MaximumDisplayedStat)
@@ -224,6 +230,94 @@ namespace ShowCardStats
 		}
 
 		public void Save()
+		{
+			lock(_deferredSaveSync)
+			{
+				_deferredSaveTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+				_pendingSaveSnapshot = null;
+				CreateSnapshot().SaveCore();
+			}
+		}
+
+		public void SaveDeferred()
+		{
+			var snapshot = CreateSnapshot();
+			lock(_deferredSaveSync)
+			{
+				if(_deferredSavesStopped)
+					return;
+				_pendingSaveSnapshot = snapshot;
+				if(_deferredSaveTimer == null)
+					_deferredSaveTimer = new Timer(DeferredSaveTimerOnTick, null, DeferredSaveDelayMilliseconds, Timeout.Infinite);
+				else
+					_deferredSaveTimer.Change(DeferredSaveDelayMilliseconds, Timeout.Infinite);
+			}
+		}
+
+		public void FlushAndStopDeferredSaves()
+		{
+			lock(_deferredSaveSync)
+			{
+				_deferredSavesStopped = true;
+				_deferredSaveTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+				_pendingSaveSnapshot = null;
+				CreateSnapshot().SaveCore();
+				_deferredSaveTimer?.Dispose();
+				_deferredSaveTimer = null;
+			}
+		}
+
+		private void DeferredSaveTimerOnTick(object? state)
+		{
+			lock(_deferredSaveSync)
+			{
+				if(_deferredSavesStopped)
+					return;
+				var snapshot = _pendingSaveSnapshot;
+				_pendingSaveSnapshot = null;
+				snapshot?.SaveCore();
+			}
+		}
+
+		private PluginSettings CreateSnapshot()
+		{
+			Normalize();
+			return new PluginSettings
+			{
+				SettingsVersion = CurrentSettingsVersion,
+				Left = Left,
+				Top = Top,
+				Opacity = Opacity,
+				BackgroundOpacity = BackgroundOpacity,
+				BackgroundBehindDetailsOnly = BackgroundBehindDetailsOnly,
+				FontSize = FontSize,
+				Scale = Scale,
+				AutoCloseSeconds = AutoCloseSeconds,
+				ActivationMouseButton = ActivationMouseButton,
+				ActivationModifierKey = ActivationModifierKey,
+				NumberSeparator = NumberSeparator,
+				SelectedCardOverlayEnabled = SelectedCardOverlayEnabled,
+				LockOverlayPositions = LockOverlayPositions,
+				HideCardImage = HideCardImage,
+				StrongestOverlayEnabled = StrongestOverlayEnabled,
+				StrongestMetric = StrongestMetric,
+				StrongestUpdateDuringCombat = StrongestUpdateDuringCombat,
+				StrongestRefreshSeconds = StrongestRefreshSeconds,
+				StrongestMinimumEnabled = StrongestMinimumEnabled,
+				StrongestMinimumValue = StrongestMinimumValue,
+				StrongestLeft = StrongestLeft,
+				StrongestTop = StrongestTop,
+				StrongestOpacity = StrongestOpacity,
+				StrongestBackgroundOpacity = StrongestBackgroundOpacity,
+				StrongestBackgroundBehindDetailsOnly = StrongestBackgroundBehindDetailsOnly,
+				StrongestScale = StrongestScale,
+				StrongestHideCardImage = StrongestHideCardImage,
+				StrongestShowLabel = StrongestShowLabel,
+				StrongestChangeAnimationEnabled = StrongestChangeAnimationEnabled,
+			};
+		}
+
+		private void SaveCore()
 		{
 			var path = GetSettingsPath();
 			string? tempPath = null;

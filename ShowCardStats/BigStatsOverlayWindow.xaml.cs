@@ -81,7 +81,7 @@ namespace ShowCardStats
 				_settings.Top = Top;
 				_settings.Opacity = Opacity;
 			}
-			_settings.Save();
+			_settings.SaveDeferred();
 		}
 
 		public void EnsureVisible()
@@ -155,12 +155,14 @@ namespace ShowCardStats
 
 		protected override void OnClosing(CancelEventArgs e)
 		{
-			if(!_allowPermanentClose)
+			base.OnClosing(e);
+			if(_allowPermanentClose || Application.Current?.Dispatcher.HasShutdownStarted == true)
+				return;
+			if(!e.Cancel)
 			{
 				e.Cancel = true;
 				_closeRequested();
 			}
-			base.OnClosing(e);
 		}
 
 		protected override void OnClosed(EventArgs e)

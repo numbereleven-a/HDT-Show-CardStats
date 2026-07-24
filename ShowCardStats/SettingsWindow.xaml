@@ -134,9 +134,33 @@
                             </Grid>
                         </StackPanel>
 
-                        <TextBlock x:Name="VersionValue"
-                                   Foreground="#FF555555"
-                                   Margin="0,0,0,6"/>
+                        <Grid Height="22"
+                              Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="CheckForUpdatesButton"
+                                    Width="22"
+                                    Height="20"
+                                    Padding="0"
+                                    VerticalAlignment="Center"
+                                    Content="&#x21BB;"
+                                    ToolTip="Check for updates"
+                                    Click="CheckForUpdatesButton_OnClick"/>
+                            <TextBlock x:Name="VersionValue"
+                                       Grid.Column="1"
+                                       Margin="6,0,0,0"
+                                       VerticalAlignment="Center"
+                                       Foreground="#FF555555"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </Grid>
+                        <TextBlock x:Name="CompatibilityWarning"
+                                   Margin="0,0,0,6"
+                                   Foreground="#FFB42318"
+                                   Text="The installed HDT version is not compatible with card selection."
+                                   TextWrapping="Wrap"
+                                   Visibility="Collapsed"/>
                         <TextBlock Text="Use the selected activation shortcut on the selected-card overlay to close it manually."
                                    TextWrapping="Wrap"
                                    Foreground="#FF555555"/>
