@@ -1,4 +1,4 @@
-# ShowCardStats
+# Show Card Stats
 
 ShowCardStats helps you read a Battlegrounds minion's attack and health when the numbers overlap on the Hearthstone board.
 
