@@ -1,4 +1,5 @@
 using System.Linq;
+using HearthDb.Enums;
 using Hearthstone_Deck_Tracker;
 using Hearthstone_Deck_Tracker.Hearthstone;
 
@@ -27,7 +28,12 @@ namespace ShowCardStats
 
 			var entity = board[index];
 			var card = Database.GetCardFromId(entity.CardId);
-			stats = new ResolvedStats(entity.CardId, card, entity.Attack, entity.Health);
+			stats = new ResolvedStats(
+				entity.CardId,
+				card,
+				entity.Attack,
+				entity.Health,
+				entity.HasTag(GameTag.PREMIUM));
 			return true;
 		}
 	}

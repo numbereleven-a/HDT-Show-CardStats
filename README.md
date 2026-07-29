@@ -61,15 +61,15 @@ The MVP overlay has its own opacity, background opacity, size, card image, posit
 
 ![MVP Card overlay](images/mvp_animation_4.gif)
 
-## Why portraits are used instead of full card images
+## Card image loading
 
-ShowCardStats uses the card data and images that HDT can safely provide to plugins.
+ShowCardStats displays the correct portrait first so the overlay can open quickly and reliably.
 
-In some Battlegrounds situations, the full card image is not available to the plugin right away. HDT may still be loading it, or the image may only be available through HDT UI systems that are not exposed as stable plugin data.
+It then requests the full Battlegrounds card image through HDT's card image loader, which is also used by HDT features such as Card Types. When the full image becomes available, it automatically replaces the portrait.
 
-Portraits are more reliable for this plugin, so the correct portrait is shown first. ShowCardStats then tries to load the full card image in the background and replaces the portrait when that image becomes available.
+If the full image is not available immediately, ShowCardStats makes a limited number of background attempts and checks HDT's shared image cache. This means an image loaded later by HDT can also appear in the overlay.
 
-If the full card image is not available, the correct portrait remains visible. This is not a ShowCardStats bug. It is a limitation of what HDT can safely and reliably expose to plugins.
+If no full card image is available, the correct portrait remains visible as a fallback.
 
 ## Why Last 5 Warbands is not supported
 

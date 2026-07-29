@@ -114,7 +114,12 @@ namespace ShowCardStats
 				return false;
 
 			var card = Database.GetCardFromId(entity.CardId);
-			stats = new ResolvedStats(entity.CardId, card, entity.Attack, entity.Health);
+			stats = new ResolvedStats(
+				entity.CardId,
+				card,
+				entity.Attack,
+				entity.Health,
+				entity.HasTag(GameTag.PREMIUM));
 			return true;
 		}
 

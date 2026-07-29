@@ -17,6 +17,8 @@ namespace ShowCardStats
 		private const double WhitePortraitColumnRatio = 0.98;
 		private const byte WhitePortraitChannelThreshold = 235;
 		private const int MaximumPreparedImageCacheEntries = 64;
+		private const int FullImageDownloadAttempts = 3;
+		private static readonly TimeSpan FullImageRetryDelay = TimeSpan.FromSeconds(10);
 		private const string PlaceholderCacheKey = "placeholder:portrait";
 		private static readonly object PreparedImageCacheSync = new object();
 		private static readonly Dictionary<string, ImageSource> PreparedImageCache = new Dictionary<string, ImageSource>(StringComparer.Ordinal);
@@ -40,6 +42,7 @@ namespace ShowCardStats
 		private long _currentHealth;
 		private bool _hasCurrentStats;
 		private Hearthstone_Deck_Tracker.Hearthstone.Card? _currentCard;
+		private bool _currentCardIsPremium;
 		private Hearthstone_Deck_Tracker.Hearthstone.Card? _imageRequestCard;
 
 		public event PropertyChangedEventHandler? PropertyChanged;
@@ -136,7 +139,7 @@ namespace ShowCardStats
 					return;
 				OnPropertyChanged(nameof(CardImageVisibility));
 				if(_showCardImage)
-					SetCardImage(_currentCard);
+					SetCardImage(_currentCard, _currentCardIsPremium);
 				else
 					ClearCardImage();
 			}
@@ -202,12 +205,13 @@ namespace ShowCardStats
 			_hasCurrentStats = true;
 			_numberSeparator = PluginSettings.CanonicalizeNumberSeparator(numberSeparator);
 			_currentCard = stats.Card;
+			_currentCardIsPremium = stats.IsPremium;
 			var visibilityChanged = ShowCardImage != showCardImage;
 			ShowCardImage = showCardImage;
 			if(!visibilityChanged)
 			{
-				if(ShowCardImage && !HasImageRequestFor(stats.Card))
-					SetCardImage(stats.Card);
+				if(ShowCardImage && !HasImageRequestFor(stats.Card, stats.IsPremium))
+					SetCardImage(stats.Card, stats.IsPremium);
 				else if(!ShowCardImage)
 					ClearCardImage();
 			}
@@ -229,54 +233,57 @@ namespace ShowCardStats
 			CardImage = null;
 		}
 
-		private bool HasImageRequestFor(Hearthstone_Deck_Tracker.Hearthstone.Card? card)
+		private bool HasImageRequestFor(Hearthstone_Deck_Tracker.Hearthstone.Card? card, bool isPremium)
 		{
 			if(ReferenceEquals(_imageRequestCard, card))
-				return true;
+				return _imageRequestCard?.BaconTriple == isPremium;
 			if(_imageRequestCard == null || card == null || string.IsNullOrEmpty(_imageRequestCard.Id))
 				return false;
-			return string.Equals(_imageRequestCard.Id, card.Id, StringComparison.Ordinal);
+			return string.Equals(_imageRequestCard.Id, card.Id, StringComparison.Ordinal)
+			       && _imageRequestCard.BaconTriple == isPremium;
 		}
 
-		private void SetCardImage(Hearthstone_Deck_Tracker.Hearthstone.Card? card)
+		private void SetCardImage(Hearthstone_Deck_Tracker.Hearthstone.Card? card, bool isPremium)
 		{
 			if(IsDisposed)
 				return;
-			_imageRequestCard = card;
 			var requestId = Interlocked.Increment(ref _imageRequestId);
 			if(card == null)
 			{
+				_imageRequestCard = null;
 				CardImage = null;
 				return;
 			}
+			var imageCard = CreateBattlegroundsImageCard(card, isPremium);
+			_imageRequestCard = imageCard;
 
-			var portrait = AssetDownloaders.cardPortraitDownloader?.TryGetAssetData(card);
+			var portrait = AssetDownloaders.cardPortraitDownloader?.TryGetAssetData(imageCard);
 			if(portrait != null)
 			{
-				var cacheKey = GetPreparedImageCacheKey(card, fullCard: false);
+				var cacheKey = GetPreparedImageCacheKey(imageCard, fullCard: false);
 				if(TryGetPreparedImage(cacheKey, out var preparedPortrait))
 				{
 					CardImage = preparedPortrait;
-					_ = ObserveAsync(LoadFullCardImageAsync(card, requestId));
+					_ = ObserveAsync(LoadFullCardImageAsync(imageCard, requestId));
 				}
 				else
 				{
 					CardImage = null;
-					_ = ObserveAsync(PreparePortraitThenLoadFullCardImageAsync(card, portrait, requestId));
+					_ = ObserveAsync(PreparePortraitThenLoadFullCardImageAsync(imageCard, portrait, requestId));
 				}
 				return;
 			}
 
-			var fullImage = AssetDownloaders.cardImageDownloader?.TryGetAssetData(card);
+			var fullImage = AssetDownloaders.cardImageDownloader?.TryGetAssetData(imageCard);
 			if(fullImage != null)
 			{
-				var cacheKey = GetPreparedImageCacheKey(card, fullCard: true);
+				var cacheKey = GetPreparedImageCacheKey(imageCard, fullCard: true);
 				if(TryGetPreparedImage(cacheKey, out var preparedFullImage))
 					CardImage = preparedFullImage;
 				else
 				{
 					CardImage = null;
-					_ = ObserveAsync(PrepareFullCardImageAsync(card, fullImage, requestId));
+					_ = ObserveAsync(PrepareFullCardImageAsync(imageCard, fullImage, requestId));
 				}
 				return;
 			}
@@ -284,13 +291,24 @@ namespace ShowCardStats
 			if(TryGetPreparedImage(PlaceholderCacheKey, out var placeholder))
 			{
 				CardImage = placeholder;
-				_ = ObserveAsync(LoadPortraitThenFullCardImageAsync(card, requestId));
+				_ = ObserveAsync(LoadPortraitThenFullCardImageAsync(imageCard, requestId));
 			}
 			else
 			{
 				CardImage = null;
-				_ = ObserveAsync(PreparePlaceholderThenLoadCardImageAsync(card, requestId));
+				_ = ObserveAsync(PreparePlaceholderThenLoadCardImageAsync(imageCard, requestId));
 			}
+		}
+
+		private static Hearthstone_Deck_Tracker.Hearthstone.Card CreateBattlegroundsImageCard(
+			Hearthstone_Deck_Tracker.Hearthstone.Card card,
+			bool isPremium)
+		{
+			return new Hearthstone_Deck_Tracker.Hearthstone.Card(card.Id)
+			{
+				BaconCard = true,
+				BaconTriple = isPremium,
+			};
 		}
 
 		private async Task PreparePortraitThenLoadFullCardImageAsync(
@@ -362,13 +380,43 @@ namespace ShowCardStats
 
 		private async Task LoadFullCardImageAsync(Hearthstone_Deck_Tracker.Hearthstone.Card card, int requestId)
 		{
-			if(IsDisposed)
+			for(var attempt = 0; attempt < FullImageDownloadAttempts; attempt++)
+			{
+				if(IsDisposed || requestId != _imageRequestId)
+					return;
+				if(attempt > 0)
+					await Task.Delay(FullImageRetryDelay);
+				if(IsDisposed || requestId != _imageRequestId)
+					return;
+
+				var fullImage = AssetDownloaders.cardImageDownloader?.TryGetAssetData(card);
+				if(fullImage == null && AssetDownloaders.cardImageDownloader != null)
+					fullImage = await AssetDownloaders.cardImageDownloader.GetAssetData(card);
+				if(fullImage == null)
+					continue;
+				await PrepareAndSetFullCardImageAsync(card, fullImage, requestId);
 				return;
-			var fullImage = AssetDownloaders.cardImageDownloader == null
-				? null
-				: await AssetDownloaders.cardImageDownloader.GetAssetData(card);
-			if(fullImage == null || IsDisposed || requestId != _imageRequestId)
+			}
+
+			// Card Types uses the same HDT cache. Keep checking it without further network requests.
+			while(!IsDisposed && requestId == _imageRequestId)
+			{
+				await Task.Delay(FullImageRetryDelay);
+				if(IsDisposed || requestId != _imageRequestId)
+					return;
+				var cachedImage = AssetDownloaders.cardImageDownloader?.TryGetAssetData(card, validate: false);
+				if(cachedImage == null)
+					continue;
+				await PrepareAndSetFullCardImageAsync(card, cachedImage, requestId);
 				return;
+			}
+		}
+
+		private async Task PrepareAndSetFullCardImageAsync(
+			Hearthstone_Deck_Tracker.Hearthstone.Card card,
+			ImageSource fullImage,
+			int requestId)
+		{
 			var preparedFullImage = await PrepareImageAsync(
 				fullImage,
 				GetPreparedImageCacheKey(card, fullCard: true),
@@ -408,7 +456,7 @@ namespace ShowCardStats
 		{
 			return string.IsNullOrWhiteSpace(card.Id)
 				? null
-				: card.Id + (fullCard ? ":full" : ":portrait");
+				: card.Id + (card.BaconTriple ? ":triple" : ":normal") + (fullCard ? ":full" : ":portrait");
 		}
 
 		private static bool TryGetPreparedImage(string? cacheKey, out ImageSource image)
@@ -476,6 +524,7 @@ namespace ShowCardStats
 				return;
 			Interlocked.Increment(ref _imageRequestId);
 			_currentCard = null;
+			_currentCardIsPremium = false;
 			_imageRequestCard = null;
 			CardImage = null;
 		}
