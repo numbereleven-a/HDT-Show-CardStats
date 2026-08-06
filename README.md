@@ -1,8 +1,10 @@
-# Show Card Stats
+# ShowCardStats
 
-ShowCardStats helps you read a Battlegrounds minion's attack and health when the numbers overlap on the Hearthstone board.
+ShowCardStats displays the exact attack and health of Battlegrounds minions when Hearthstone abbreviates large values, such as `4.9K`.
 
-ShowCardStats is a plugin for [Hearthstone Deck Tracker](https://github.com/HearthSim/Hearthstone-Deck-Tracker) that shows large Battlegrounds minion stats in movable overlays.
+Hearthstone now condenses minion stats with four digits or more to keep the board readable. This prevents overlapping numbers, but the exact values are no longer visible directly on the board.
+
+ShowCardStats is a plugin for [Hearthstone Deck Tracker](https://github.com/HearthSim/Hearthstone-Deck-Tracker) that shows the full, unabridged values in separate movable overlays. It can display a selected minion or automatically track the strongest minion on your board with MVP Card.
 
 It is intended for the Windows version of HDT.
 
@@ -12,9 +14,9 @@ It is intended for the Windows version of HDT.
 
 ## Features
 
-* Shows a selected Battlegrounds minion in a separate overlay
-* Shows the full attack and health values under the card portrait
-* Supports large numbers up to `2,147,483,647`
+* Shows the exact, unabridged attack and health values of Battlegrounds minions
+* Shows a selected minion in a separate movable overlay
+* Supports exact values up to `2,147,483,647`
 * Works with friendly and opponent minions when HDT has the minion data
 * Movable overlay
 * Auto-close timer
