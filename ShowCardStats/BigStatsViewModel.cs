@@ -13,6 +13,18 @@ namespace ShowCardStats
 {
 	public sealed class BigStatsViewModel : INotifyPropertyChanged, IDisposable
 	{
+		private sealed class PreparedImageCacheEntry
+		{
+			public PreparedImageCacheEntry(ImageSource source, ImageSource prepared)
+			{
+				Source = source;
+				Prepared = prepared;
+			}
+
+			public ImageSource Source { get; }
+			public ImageSource Prepared { get; }
+		}
+
 		private const double FullCardVisibleHeightRatio = 347.0 / 388.0;
 		private const double WhitePortraitColumnRatio = 0.98;
 		private const byte WhitePortraitChannelThreshold = 235;
@@ -21,7 +33,7 @@ namespace ShowCardStats
 		private static readonly TimeSpan FullImageRetryDelay = TimeSpan.FromSeconds(10);
 		private const string PlaceholderCacheKey = "placeholder:portrait";
 		private static readonly object PreparedImageCacheSync = new object();
-		private static readonly Dictionary<string, ImageSource> PreparedImageCache = new Dictionary<string, ImageSource>(StringComparer.Ordinal);
+		private static readonly Dictionary<string, PreparedImageCacheEntry> PreparedImageCache = new Dictionary<string, PreparedImageCacheEntry>(StringComparer.Ordinal);
 		private static readonly Queue<string> PreparedImageCacheOrder = new Queue<string>();
 		private ImageSource? _cardImage;
 		private string _overlayLabel = string.Empty;
@@ -261,7 +273,7 @@ namespace ShowCardStats
 			if(portrait != null)
 			{
 				var cacheKey = GetPreparedImageCacheKey(imageCard, fullCard: false);
-				if(TryGetPreparedImage(cacheKey, out var preparedPortrait))
+				if(TryGetPreparedImage(cacheKey, portrait, out var preparedPortrait))
 				{
 					CardImage = preparedPortrait;
 					_ = ObserveAsync(LoadFullCardImageAsync(imageCard, requestId));
@@ -278,7 +290,7 @@ namespace ShowCardStats
 			if(fullImage != null)
 			{
 				var cacheKey = GetPreparedImageCacheKey(imageCard, fullCard: true);
-				if(TryGetPreparedImage(cacheKey, out var preparedFullImage))
+				if(TryGetPreparedImage(cacheKey, fullImage, out var preparedFullImage))
 					CardImage = preparedFullImage;
 				else
 				{
@@ -288,7 +300,8 @@ namespace ShowCardStats
 				return;
 			}
 
-			if(TryGetPreparedImage(PlaceholderCacheKey, out var placeholder))
+			var placeholderAsset = AssetDownloaders.cardPortraitDownloader?.PlaceholderAsset;
+			if(TryGetPreparedImage(PlaceholderCacheKey, placeholderAsset, out var placeholder))
 			{
 				CardImage = placeholder;
 				_ = ObserveAsync(LoadPortraitThenFullCardImageAsync(imageCard, requestId));
@@ -296,7 +309,22 @@ namespace ShowCardStats
 			else
 			{
 				CardImage = null;
-				_ = ObserveAsync(PreparePlaceholderThenLoadCardImageAsync(imageCard, requestId));
+				_ = ObserveAsync(PreparePlaceholderThenLoadCardImageAsync(imageCard, placeholderAsset, requestId));
+			}
+		}
+
+		public void ReloadCardImage()
+		{
+			if(!IsDisposed && ShowCardImage)
+				SetCardImage(_currentCard, _currentCardIsPremium);
+		}
+
+		public static void InvalidatePreparedImageCache()
+		{
+			lock(PreparedImageCacheSync)
+			{
+				PreparedImageCache.Clear();
+				PreparedImageCacheOrder.Clear();
 			}
 		}
 
@@ -342,10 +370,11 @@ namespace ShowCardStats
 
 		private async Task PreparePlaceholderThenLoadCardImageAsync(
 			Hearthstone_Deck_Tracker.Hearthstone.Card card,
+			ImageSource? placeholderAsset,
 			int requestId)
 		{
 			var placeholder = await PrepareImageAsync(
-				AssetDownloaders.cardPortraitDownloader?.PlaceholderAsset,
+				placeholderAsset,
 				PlaceholderCacheKey,
 				fullCard: false);
 			if(IsDisposed || requestId != _imageRequestId)
@@ -427,7 +456,7 @@ namespace ShowCardStats
 
 		private static Task<ImageSource?> PrepareImageAsync(ImageSource? image, string? cacheKey, bool fullCard)
 		{
-			if(TryGetPreparedImage(cacheKey, out var cached))
+			if(TryGetPreparedImage(cacheKey, image, out var cached))
 				return Task.FromResult<ImageSource?>(cached);
 
 			var frozenImage = FreezeIfPossible(image);
@@ -438,7 +467,7 @@ namespace ShowCardStats
 					var prepared = fullCard
 						? PrepareFullCardImage(bitmap)
 						: PreparePortraitImage(bitmap);
-					AddPreparedImage(cacheKey, prepared);
+					AddPreparedImage(cacheKey, bitmap, prepared);
 					return prepared;
 				});
 			}
@@ -446,7 +475,7 @@ namespace ShowCardStats
 			var fallback = fullCard
 				? PrepareFullCardImage(frozenImage)
 				: PreparePortraitImage(frozenImage);
-			AddPreparedImage(cacheKey, fallback);
+			AddPreparedImage(cacheKey, frozenImage, fallback);
 			return Task.FromResult(fallback);
 		}
 
@@ -459,15 +488,16 @@ namespace ShowCardStats
 				: card.Id + (card.BaconTriple ? ":triple" : ":normal") + (fullCard ? ":full" : ":portrait");
 		}
 
-		private static bool TryGetPreparedImage(string? cacheKey, out ImageSource image)
+		private static bool TryGetPreparedImage(string? cacheKey, ImageSource? source, out ImageSource image)
 		{
-			if(cacheKey != null)
+			if(cacheKey != null && source != null)
 			{
 				lock(PreparedImageCacheSync)
 				{
-					if(PreparedImageCache.TryGetValue(cacheKey, out var cached))
+					if(PreparedImageCache.TryGetValue(cacheKey, out var cached)
+					   && ReferenceEquals(cached.Source, source))
 					{
-						image = cached;
+						image = cached.Prepared;
 						return true;
 					}
 				}
@@ -476,18 +506,23 @@ namespace ShowCardStats
 			return false;
 		}
 
-		private static void AddPreparedImage(string? cacheKey, ImageSource? image)
+		private static void AddPreparedImage(string? cacheKey, ImageSource? source, ImageSource? prepared)
 		{
-			if(cacheKey == null || image == null)
+			if(cacheKey == null || source == null || prepared == null)
 				return;
 			lock(PreparedImageCacheSync)
 			{
-				if(PreparedImageCache.ContainsKey(cacheKey))
+				if(PreparedImageCache.TryGetValue(cacheKey, out var cached))
+				{
+					if(ReferenceEquals(cached.Source, source))
+						return;
+					PreparedImageCache[cacheKey] = new PreparedImageCacheEntry(source, prepared);
 					return;
+				}
 				while(PreparedImageCache.Count >= MaximumPreparedImageCacheEntries
 				      && PreparedImageCacheOrder.Count > 0)
 					PreparedImageCache.Remove(PreparedImageCacheOrder.Dequeue());
-				PreparedImageCache[cacheKey] = image;
+				PreparedImageCache[cacheKey] = new PreparedImageCacheEntry(source, prepared);
 				PreparedImageCacheOrder.Enqueue(cacheKey);
 			}
 		}

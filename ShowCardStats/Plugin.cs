@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using Hearthstone_Deck_Tracker;
 using Hearthstone_Deck_Tracker.Plugins;
+using Hearthstone_Deck_Tracker.Utility;
 
 namespace ShowCardStats
 {
@@ -61,6 +62,8 @@ namespace ShowCardStats
 			_settings = PluginSettings.Load();
 			_viewModel = new BigStatsViewModel { FontSize = _settings.FontSize, Scale = _settings.Scale };
 			_strongestViewModel = new BigStatsViewModel { FontSize = _settings.FontSize, Scale = _settings.StrongestScale, OverlayLabel = "MVP" };
+			Helper.CardLanguageChanged += OnCardAssetsChanged;
+			ConfigWrapper.Bindable.CardResolutionChanged += OnCardAssetsChanged;
 			_menuItem = BuildMenu();
 			_loaded = true;
 			InvokeOnUi(() =>
@@ -74,6 +77,8 @@ namespace ShowCardStats
 		public void OnUnload()
 		{
 			_loaded = false;
+			Helper.CardLanguageChanged -= OnCardAssetsChanged;
+			ConfigWrapper.Bindable.CardResolutionChanged -= OnCardAssetsChanged;
 			_activationButtonWasDown = false;
 			_overlayShortcutInProgress = false;
 			_selectedHiddenBecauseHearthstoneInactive = false;
@@ -371,11 +376,7 @@ namespace ShowCardStats
 			if(window.IsVisible)
 				return;
 			window.Show();
-			window.Dispatcher.BeginInvoke(new Action(() =>
-			{
-				if(window.IsLoaded && window.IsVisible)
-					window.EnsureVisible();
-			}), DispatcherPriority.Loaded);
+			window.ScheduleEnsureVisible();
 		}
 
 		private void ResetPosition()
@@ -469,6 +470,23 @@ namespace ShowCardStats
 				_viewModel.BackgroundOpacity = _settings.BackgroundOpacity;
 			if(_strongestViewModel != null)
 				_strongestViewModel.BackgroundOpacity = _settings.StrongestBackgroundOpacity;
+			_window?.ScheduleEnsureVisible();
+			_strongestWindow?.ScheduleEnsureVisible();
+		}
+
+		private void OnCardAssetsChanged()
+		{
+			var dispatcher = _uiDispatcher;
+			if(dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+				return;
+			dispatcher.BeginInvoke(new Action(() =>
+			{
+				if(!_loaded)
+					return;
+				BigStatsViewModel.InvalidatePreparedImageCache();
+				_viewModel?.ReloadCardImage();
+				_strongestViewModel?.ReloadCardImage();
+			}), DispatcherPriority.Background);
 		}
 
 		private void ResetAllPositions()

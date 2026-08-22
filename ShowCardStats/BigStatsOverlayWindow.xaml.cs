@@ -1,9 +1,14 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
+using Hearthstone_Deck_Tracker;
+using FormsScreen = System.Windows.Forms.Screen;
 
 namespace ShowCardStats
 {
@@ -20,6 +25,7 @@ namespace ShowCardStats
 		private readonly Func<bool> _isManualCloseModifierDown;
 		private HwndSource? _hwndSource;
 		private bool _allowPermanentClose;
+		private bool _ensureVisiblePending;
 		private int _refreshAnimationId;
 		public bool PositionLocked { get; set; }
 
@@ -51,6 +57,7 @@ namespace ShowCardStats
 		{
 			base.OnSourceInitialized(e);
 			var handle = new WindowInteropHelper(this).Handle;
+			User32.SetWindowExStyle(handle, User32.WsExNoActivate);
 			_hwndSource = HwndSource.FromHwnd(handle);
 			_hwndSource?.AddHook(WindowProc);
 		}
@@ -90,17 +97,40 @@ namespace ShowCardStats
 			UpdateLayout();
 			var width = Math.Max(ActualWidth, minimumVisibleArea);
 			var height = Math.Max(ActualHeight, minimumVisibleArea);
-			var screenLeft = SystemParameters.VirtualScreenLeft;
-			var screenTop = SystemParameters.VirtualScreenTop;
-			var screenRight = screenLeft + SystemParameters.VirtualScreenWidth;
-			var screenBottom = screenTop + SystemParameters.VirtualScreenHeight;
-			var correctedLeft = Math.Max(screenLeft - width + minimumVisibleArea, Math.Min(Left, screenRight - minimumVisibleArea));
-			var correctedTop = Math.Max(screenTop - height + minimumVisibleArea, Math.Min(Top, screenBottom - minimumVisibleArea));
-			if(Math.Abs(correctedLeft - Left) < 0.5 && Math.Abs(correctedTop - Top) < 0.5)
+			var corrected = OverlayPositionPolicy.EnsureVisible(
+				new Rect(Left, Top, width, height),
+				GetMonitorWorkAreas(),
+				minimumVisibleArea);
+			if(Math.Abs(corrected.X - Left) < 0.5 && Math.Abs(corrected.Y - Top) < 0.5)
 				return;
-			Left = correctedLeft;
-			Top = correctedTop;
+			Left = corrected.X;
+			Top = corrected.Y;
 			SavePosition();
+		}
+
+		public void ScheduleEnsureVisible()
+		{
+			if(_ensureVisiblePending || !IsLoaded || !IsVisible)
+				return;
+			_ensureVisiblePending = true;
+			Dispatcher.BeginInvoke(new Action(() =>
+			{
+				_ensureVisiblePending = false;
+				if(IsLoaded && IsVisible)
+					EnsureVisible();
+			}), System.Windows.Threading.DispatcherPriority.Loaded);
+		}
+
+		private IReadOnlyList<Rect> GetMonitorWorkAreas()
+		{
+			var transform = _hwndSource?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
+			return FormsScreen.AllScreens.Select(screen =>
+			{
+				var area = screen.WorkingArea;
+				var topLeft = transform.Transform(new Point(area.Left, area.Top));
+				var bottomRight = transform.Transform(new Point(area.Right, area.Bottom));
+				return new Rect(topLeft, bottomRight);
+			}).ToList();
 		}
 
 		public void ClosePermanently()

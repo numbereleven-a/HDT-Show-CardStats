@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Reflection;
+using System.Windows;
 using System.Xml.Serialization;
 using ShowCardStats;
 
@@ -104,6 +105,28 @@ namespace ShowCardStats.Tests
 			AssertEqual(false, OverlayVisibilityPolicy.CanShow(true, true, false), "minimized Hearthstone always hides overlays");
 			AssertEqual(false, OverlayVisibilityPolicy.CanShow(true, false, false), "inactive Hearthstone always hides overlays");
 			AssertEqual(true, OverlayVisibilityPolicy.CanShow(true, false, true), "foreground Hearthstone shows overlays");
+			var monitorWorkAreas = new[]
+			{
+				new Rect(0, 0, 1920, 1080),
+				new Rect(-1920, -1080, 1920, 1080),
+			};
+			var recoveredOverlayPosition = OverlayPositionPolicy.EnsureVisible(
+				new Rect(-1000, 500, 170, 320),
+				monitorWorkAreas,
+				24);
+			AssertEqual(new Point(-1000, -320), recoveredOverlayPosition, "overlay in a monitor gap is moved to the nearest screen");
+			AssertEqual(
+				true,
+				OverlayPositionPolicy.HasMinimumVisibleArea(
+					new Rect(recoveredOverlayPosition.X, recoveredOverlayPosition.Y, 170, 320),
+					monitorWorkAreas[1],
+					24),
+				"recovered overlay remains reachable");
+			var partiallyVisibleOverlayPosition = OverlayPositionPolicy.EnsureVisible(
+				new Rect(1890, 500, 170, 320),
+				monitorWorkAreas,
+				24);
+			AssertEqual(new Point(1890, 500), partiallyVisibleOverlayPosition, "reachable partially visible overlay keeps its position");
 			var legacySettingsXml = "<PluginSettings><HideOverlaysWhenHearthstoneInactive>false</HideOverlaysWhenHearthstoneInactive><Left>240</Left></PluginSettings>";
 			using(var legacySettingsReader = new StringReader(legacySettingsXml))
 			{
