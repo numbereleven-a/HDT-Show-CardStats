@@ -101,7 +101,6 @@ General settings include:
 * Activation modifier key
 * Hide card image
 * Enable or disable the selected-card overlay
-* Keep overlays visible while another application is active
 * Lock overlay positions
 
 MVP Card settings include:
@@ -117,6 +116,12 @@ MVP Card settings include:
 * Reset MVP position
 
 You can move unlocked overlays by dragging them.
+
+Overlays automatically hide while another application is active or Hearthstone is minimized.
+
+## Running the regression tests
+
+Build `ShowCardStats.Tests` in Release with `HDT_PATH` pointing to the HDT runtime directory. Set `HDT_TEST_PATH` to the same directory and run the generated console EXE. The tests exercise plugin state and WPF load/unload as well as pure logic. Keep the configured activation mouse button released during the interaction test.
 
 ## Installation
 

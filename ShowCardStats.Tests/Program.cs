@@ -9,8 +9,10 @@ namespace ShowCardStats.Tests
 {
 	internal static class Program
 	{
+		[STAThread]
 		private static int Main()
 		{
+			ReviewRegressionTests.Run();
 			AssertEqual(0L, StatsFormatter.Clamp(-1), "negative values clamp to zero");
 			AssertEqual(0L, StatsFormatter.Clamp(0), "zero remains zero");
 			AssertEqual(2147483647L, StatsFormatter.Clamp(2147483647L), "max remains max");

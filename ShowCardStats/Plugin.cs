@@ -198,7 +198,8 @@ namespace ShowCardStats
 		{
 			InvokeOnUi(() =>
 			{
-				if(enabled)
+				// MVP shortcuts also need release detection when Selected is disabled.
+				if(enabled || _overlayShortcutInProgress)
 				{
 					if(_activationTimer == null)
 						StartActivationPolling();
@@ -243,7 +244,8 @@ namespace ShowCardStats
 				return;
 			}
 			var game = Core.Game;
-			var canActivate = game != null
+			var canActivate = _settings.SelectedCardOverlayEnabled
+			                  && game != null
 			                  && !game.IsInMenu
 			                  && game.IsBattlegroundsMatch
 			                  && User32.GetHearthstoneWindow() != IntPtr.Zero
@@ -508,6 +510,9 @@ namespace ShowCardStats
 
 		private void ApplySettingsFromOptions()
 		{
+			_overlayShortcutInProgress = false;
+			_activationButtonWasDown = false;
+			SetActivationPolling(false);
 			ApplySettingsToOverlays();
 			if(!_settings.SelectedCardOverlayEnabled)
 				HideSelectedCardOverlayForSetting();
@@ -577,7 +582,11 @@ namespace ShowCardStats
 			if(isCombatPhase)
 			{
 				_combatBestMetric = _settings.StrongestMetric;
-				_combatBestStats = _lastStrongestStats;
+				// Recruit may contain a minion sold after the last refresh. Only
+				// observations made in this combat can seed its remembered maximum.
+				_combatBestStats = null;
+				if(_settings.StrongestUpdateDuringCombat)
+					HideStrongestOverlay(clearStats: true);
 			}
 			else
 				_combatBestStats = null;
@@ -681,6 +690,8 @@ namespace ShowCardStats
 			var game = Core.Game;
 			if(game == null || game.IsInMenu || !game.IsBattlegroundsMatch)
 				return false;
+			// A refresh timer can run before the next HDT OnUpdate callback.
+			UpdateStrongestPhaseState(game.IsBattlegroundsCombatPhase);
 			if(!manual && !StrongestRefreshPolicy.CanRefreshAutomatically(
 				   _settings.StrongestOverlayEnabled,
 				   game.IsBattlegroundsMatch,
@@ -697,7 +708,7 @@ namespace ShowCardStats
 					ShowStrongestStats(_combatBestStats);
 					return true;
 				}
-				if(manual && _lastStrongestStats != null)
+				if(manual && !game.IsBattlegroundsCombatPhase && _lastStrongestStats != null)
 					return false;
 				HideStrongestOverlay(clearStats: true);
 				return false;
@@ -870,6 +881,7 @@ namespace ShowCardStats
 			_combatBestStats = null;
 			_lastCombatPhase = null;
 			_activationButtonWasDown = false;
+			_overlayShortcutInProgress = false;
 			InvokeOnUi(() =>
 			{
 				StopAutoCloseTimer();
@@ -904,6 +916,7 @@ namespace ShowCardStats
 		private void HideOverlayForInactiveHearthstone(bool restoreOnReturn)
 		{
 			_activationButtonWasDown = false;
+			_overlayShortcutInProgress = false;
 			InvokeOnUi(() =>
 			{
 				if(_window?.IsVisible == true)
@@ -971,6 +984,7 @@ namespace ShowCardStats
 		{
 			_overlayShortcutInProgress = true;
 			_activationButtonWasDown = true;
+			SetActivationPolling(_settings.SelectedCardOverlayEnabled);
 		}
 
 		private static bool IsWindowBeingInteractedWith(Window? window)
