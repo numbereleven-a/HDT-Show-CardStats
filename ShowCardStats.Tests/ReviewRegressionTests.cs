@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Reflection;
+using System.Threading;
 using System.Windows.Threading;
 
 namespace ShowCardStats.Tests
@@ -27,7 +28,7 @@ namespace ShowCardStats.Tests
 			try
 			{
 				var failures = 0;
-				foreach(var test in new Action[] { StandaloneInteraction, CombatBoundary, LifecycleSmoke })
+				foreach(var test in new Action[] { StandaloneInteraction, CombatBoundary, LifecycleSmoke, ImageRequestCancellation })
 				{
 					try { test(); Console.WriteLine("PASS " + test.Method.Name); }
 					catch(Exception ex) { failures++; Console.WriteLine("FAIL " + test.Method.Name + ": " + ex.GetBaseException().Message); }
@@ -131,6 +132,17 @@ namespace ShowCardStats.Tests
 			settings.StrongestOverlayEnabled = true;
 			Call(plugin, "UpdateStrongestPhaseState", true);
 			Require(Get(plugin, "_combatBestStats") == null, "Re-enabled MVP inherited stale combat data");
+		}
+
+		private static void ImageRequestCancellation()
+		{
+			using var viewModel = new BigStatsViewModel();
+			var begin = typeof(BigStatsViewModel).GetMethod("BeginImageRequest", BindingFlags.Instance | BindingFlags.NonPublic)!;
+			var result = begin.Invoke(viewModel, null)!;
+			var token = (CancellationToken)result.GetType().GetField("Item2")!.GetValue(result)!;
+			Require(!token.IsCancellationRequested, "Fresh image request should not be cancelled");
+			viewModel.CancelPendingImageLoad();
+			Require(token.IsCancellationRequested, "CancelPendingImageLoad must cancel the active image request token");
 		}
 	}
 }

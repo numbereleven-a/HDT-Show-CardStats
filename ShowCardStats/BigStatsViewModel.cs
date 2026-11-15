@@ -30,6 +30,7 @@ namespace ShowCardStats
 		private const byte WhitePortraitChannelThreshold = 235;
 		private const int MaximumPreparedImageCacheEntries = 64;
 		private const int FullImageDownloadAttempts = 3;
+		private const int FullImageCachePollAttempts = 6;
 		private static readonly TimeSpan FullImageRetryDelay = TimeSpan.FromSeconds(10);
 		private const string PlaceholderCacheKey = "placeholder:portrait";
 		private static readonly object PreparedImageCacheSync = new object();
@@ -47,6 +48,7 @@ namespace ShowCardStats
 		private Brush? _borderBrush;
 		private bool _backgroundBehindDetailsOnly;
 		private int _imageRequestId;
+		private CancellationTokenSource? _imageRequestCts;
 		private int _disposed;
 		private bool _showCardImage = true;
 		private string _numberSeparator = PluginSettings.SeparatorNone;
@@ -238,11 +240,41 @@ namespace ShowCardStats
 			Health = StatsFormatter.Format(_currentHealth, _numberSeparator);
 		}
 
-		private void ClearCardImage()
+		public void CancelPendingImageLoad()
 		{
 			Interlocked.Increment(ref _imageRequestId);
+			CancelAndDisposeImageRequestCts();
 			_imageRequestCard = null;
+		}
+
+		private void ClearCardImage()
+		{
+			CancelPendingImageLoad();
 			CardImage = null;
+		}
+
+		private (int RequestId, CancellationToken Token) BeginImageRequest()
+		{
+			var requestId = Interlocked.Increment(ref _imageRequestId);
+			CancelAndDisposeImageRequestCts();
+			var cts = new CancellationTokenSource();
+			_imageRequestCts = cts;
+			return (requestId, cts.Token);
+		}
+
+		private void CancelAndDisposeImageRequestCts()
+		{
+			var previous = Interlocked.Exchange(ref _imageRequestCts, null);
+			if(previous == null)
+				return;
+			try
+			{
+				previous.Cancel();
+			}
+			catch(ObjectDisposedException)
+			{
+			}
+			previous.Dispose();
 		}
 
 		private bool HasImageRequestFor(Hearthstone_Deck_Tracker.Hearthstone.Card? card, bool isPremium)
@@ -259,7 +291,7 @@ namespace ShowCardStats
 		{
 			if(IsDisposed)
 				return;
-			var requestId = Interlocked.Increment(ref _imageRequestId);
+			var (requestId, cancellationToken) = BeginImageRequest();
 			if(card == null)
 			{
 				_imageRequestCard = null;
@@ -276,12 +308,12 @@ namespace ShowCardStats
 				if(TryGetPreparedImage(cacheKey, portrait, out var preparedPortrait))
 				{
 					CardImage = preparedPortrait;
-					_ = ObserveAsync(LoadFullCardImageAsync(imageCard, requestId));
+					_ = ObserveAsync(LoadFullCardImageAsync(imageCard, requestId, cancellationToken));
 				}
 				else
 				{
 					CardImage = null;
-					_ = ObserveAsync(PreparePortraitThenLoadFullCardImageAsync(imageCard, portrait, requestId));
+					_ = ObserveAsync(PreparePortraitThenLoadFullCardImageAsync(imageCard, portrait, requestId, cancellationToken));
 				}
 				return;
 			}
@@ -304,12 +336,12 @@ namespace ShowCardStats
 			if(TryGetPreparedImage(PlaceholderCacheKey, placeholderAsset, out var placeholder))
 			{
 				CardImage = placeholder;
-				_ = ObserveAsync(LoadPortraitThenFullCardImageAsync(imageCard, requestId));
+				_ = ObserveAsync(LoadPortraitThenFullCardImageAsync(imageCard, requestId, cancellationToken));
 			}
 			else
 			{
 				CardImage = null;
-				_ = ObserveAsync(PreparePlaceholderThenLoadCardImageAsync(imageCard, placeholderAsset, requestId));
+				_ = ObserveAsync(PreparePlaceholderThenLoadCardImageAsync(imageCard, placeholderAsset, requestId, cancellationToken));
 			}
 		}
 
@@ -342,17 +374,18 @@ namespace ShowCardStats
 		private async Task PreparePortraitThenLoadFullCardImageAsync(
 			Hearthstone_Deck_Tracker.Hearthstone.Card card,
 			ImageSource portrait,
-			int requestId)
+			int requestId,
+			CancellationToken cancellationToken)
 		{
 			var preparedPortrait = await PrepareImageAsync(
 				portrait,
 				GetPreparedImageCacheKey(card, fullCard: false),
 				fullCard: false);
-			if(IsDisposed || requestId != _imageRequestId)
+			if(IsDisposed || requestId != _imageRequestId || cancellationToken.IsCancellationRequested)
 				return;
 			if(preparedPortrait != null)
 				await SetImageOnUiAsync(preparedPortrait, requestId);
-			await LoadFullCardImageAsync(card, requestId);
+			await LoadFullCardImageAsync(card, requestId, cancellationToken);
 		}
 
 		private async Task PrepareFullCardImageAsync(
@@ -371,51 +404,60 @@ namespace ShowCardStats
 		private async Task PreparePlaceholderThenLoadCardImageAsync(
 			Hearthstone_Deck_Tracker.Hearthstone.Card card,
 			ImageSource? placeholderAsset,
-			int requestId)
+			int requestId,
+			CancellationToken cancellationToken)
 		{
 			var placeholder = await PrepareImageAsync(
 				placeholderAsset,
 				PlaceholderCacheKey,
 				fullCard: false);
-			if(IsDisposed || requestId != _imageRequestId)
+			if(IsDisposed || requestId != _imageRequestId || cancellationToken.IsCancellationRequested)
 				return;
 			if(placeholder != null)
 				await SetImageOnUiAsync(placeholder, requestId);
-			await LoadPortraitThenFullCardImageAsync(card, requestId);
+			await LoadPortraitThenFullCardImageAsync(card, requestId, cancellationToken);
 		}
 
-		private async Task LoadPortraitThenFullCardImageAsync(Hearthstone_Deck_Tracker.Hearthstone.Card card, int requestId)
+		private async Task LoadPortraitThenFullCardImageAsync(
+			Hearthstone_Deck_Tracker.Hearthstone.Card card,
+			int requestId,
+			CancellationToken cancellationToken)
 		{
-			if(IsDisposed)
+			if(IsDisposed || cancellationToken.IsCancellationRequested)
 				return;
 			var portrait = AssetDownloaders.cardPortraitDownloader == null
 				? null
 				: await AssetDownloaders.cardPortraitDownloader.GetAssetData(card);
-			if(IsDisposed || requestId != _imageRequestId)
+			if(IsDisposed || requestId != _imageRequestId || cancellationToken.IsCancellationRequested)
 				return;
 			if(portrait == null)
 			{
-				await LoadFullCardImageAsync(card, requestId);
+				await LoadFullCardImageAsync(card, requestId, cancellationToken);
 				return;
 			}
 			var preparedPortrait = await PrepareImageAsync(
 				portrait,
 				GetPreparedImageCacheKey(card, fullCard: false),
 				fullCard: false);
-			if(preparedPortrait != null && !IsDisposed && requestId == _imageRequestId)
+			if(preparedPortrait != null && !IsDisposed && requestId == _imageRequestId && !cancellationToken.IsCancellationRequested)
 				await SetImageOnUiAsync(preparedPortrait, requestId);
-			await LoadFullCardImageAsync(card, requestId);
+			await LoadFullCardImageAsync(card, requestId, cancellationToken);
 		}
 
-		private async Task LoadFullCardImageAsync(Hearthstone_Deck_Tracker.Hearthstone.Card card, int requestId)
+		private async Task LoadFullCardImageAsync(
+			Hearthstone_Deck_Tracker.Hearthstone.Card card,
+			int requestId,
+			CancellationToken cancellationToken)
 		{
+			if(AssetDownloaders.cardImageDownloader == null)
+				return;
 			for(var attempt = 0; attempt < FullImageDownloadAttempts; attempt++)
 			{
-				if(IsDisposed || requestId != _imageRequestId)
+				if(IsDisposed || requestId != _imageRequestId || cancellationToken.IsCancellationRequested)
 					return;
-				if(attempt > 0)
-					await Task.Delay(FullImageRetryDelay);
-				if(IsDisposed || requestId != _imageRequestId)
+				if(attempt > 0 && !await DelayAsync(FullImageRetryDelay, cancellationToken))
+					return;
+				if(IsDisposed || requestId != _imageRequestId || cancellationToken.IsCancellationRequested)
 					return;
 
 				var fullImage = AssetDownloaders.cardImageDownloader?.TryGetAssetData(card);
@@ -427,17 +469,37 @@ namespace ShowCardStats
 				return;
 			}
 
-			// Card Types uses the same HDT cache. Keep checking it without further network requests.
-			while(!IsDisposed && requestId == _imageRequestId)
+			// Card Types uses the same HDT cache. Poll a bounded number of times without network requests.
+			for(var poll = 0; poll < FullImageCachePollAttempts; poll++)
 			{
-				await Task.Delay(FullImageRetryDelay);
-				if(IsDisposed || requestId != _imageRequestId)
+				if(IsDisposed || requestId != _imageRequestId || !await DelayAsync(FullImageRetryDelay, cancellationToken))
+					return;
+				if(IsDisposed || requestId != _imageRequestId || cancellationToken.IsCancellationRequested)
 					return;
 				var cachedImage = AssetDownloaders.cardImageDownloader?.TryGetAssetData(card, validate: false);
 				if(cachedImage == null)
 					continue;
 				await PrepareAndSetFullCardImageAsync(card, cachedImage, requestId);
 				return;
+			}
+		}
+
+		private static async Task<bool> DelayAsync(TimeSpan delay, CancellationToken cancellationToken)
+		{
+			if(cancellationToken.IsCancellationRequested)
+				return false;
+			try
+			{
+				await Task.Delay(delay, cancellationToken);
+				return !cancellationToken.IsCancellationRequested;
+			}
+			catch(OperationCanceledException)
+			{
+				return false;
+			}
+			catch(ObjectDisposedException)
+			{
+				return false;
 			}
 		}
 
@@ -557,10 +619,9 @@ namespace ShowCardStats
 		{
 			if(Interlocked.Exchange(ref _disposed, 1) != 0)
 				return;
-			Interlocked.Increment(ref _imageRequestId);
+			CancelPendingImageLoad();
 			_currentCard = null;
 			_currentCardIsPremium = false;
-			_imageRequestCard = null;
 			CardImage = null;
 		}
 

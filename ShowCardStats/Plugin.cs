@@ -196,6 +196,9 @@ namespace ShowCardStats
 
 		private void SetActivationPolling(bool enabled)
 		{
+			var shouldRun = enabled || _overlayShortcutInProgress;
+			if(shouldRun == (_activationTimer != null))
+				return;
 			InvokeOnUi(() =>
 			{
 				// MVP shortcuts also need release detection when Selected is disabled.
@@ -317,7 +320,9 @@ namespace ShowCardStats
 				HideOverlayByUser,
 				HideOverlayByUser,
 				IsActivationMouseButton,
-				IsActivationModifierDown);
+				IsActivationModifierDown,
+				StopAutoCloseTimer,
+				OnSelectedWindowDragEnded);
 			window.Closed += (_, __) =>
 			{
 				StopAutoCloseTimer();
@@ -840,6 +845,7 @@ namespace ShowCardStats
 			_autoCloseTimer.Tick += (_, __) =>
 			{
 				StopAutoCloseTimer();
+				_viewModel?.CancelPendingImageLoad();
 				var window = _window;
 				if(window == null || !window.IsLoaded || !window.IsVisible)
 					return;
@@ -847,6 +853,12 @@ namespace ShowCardStats
 				window.SavePosition();
 			};
 			_autoCloseTimer.Start();
+		}
+
+		private void OnSelectedWindowDragEnded()
+		{
+			if(_window?.IsVisible == true)
+				RestartAutoCloseTimer();
 		}
 
 		private void StopAutoCloseTimer()
@@ -863,6 +875,7 @@ namespace ShowCardStats
 			InvokeOnUi(() =>
 			{
 				StopAutoCloseTimer();
+				_viewModel?.CancelPendingImageLoad();
 				if(_window?.IsVisible != true)
 					return;
 				_window.Hide();
@@ -886,6 +899,8 @@ namespace ShowCardStats
 			{
 				StopAutoCloseTimer();
 				StopStrongestInitialRefreshTimer();
+				_viewModel?.CancelPendingImageLoad();
+				_strongestViewModel?.CancelPendingImageLoad();
 				if(_window?.IsVisible == true)
 				{
 					_window.Hide();
@@ -906,6 +921,7 @@ namespace ShowCardStats
 			{
 				_selectedHiddenBecauseHearthstoneInactive = false;
 				StopAutoCloseTimer();
+				_viewModel?.CancelPendingImageLoad();
 				if(_window == null)
 					return;
 				_window.Hide();

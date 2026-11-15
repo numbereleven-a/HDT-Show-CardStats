@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using HearthDb.Enums;
 using Hearthstone_Deck_Tracker.Hearthstone;
 using Hearthstone_Deck_Tracker.Hearthstone.Entities;
 
@@ -23,7 +24,8 @@ namespace ShowCardStats
 					var entities = player.Board.Where(entity => entity.TakesBoardSlot);
 					if(additionalFilter != null)
 						entities = entities.Where(additionalFilter);
-					board = entities.OrderBy(entity => entity.ZonePosition).ToList();
+					// Match HDT OverlayWindow.Update ordering so target indices stay aligned with ellipses.
+					board = entities.OrderBy(entity => entity.GetTag(GameTag.ZONE_POSITION)).ToList();
 					return true;
 				}
 				catch(InvalidOperationException)

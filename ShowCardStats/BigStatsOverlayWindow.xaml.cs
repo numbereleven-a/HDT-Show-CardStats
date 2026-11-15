@@ -23,6 +23,8 @@ namespace ShowCardStats
 		private readonly Action _closeRequested;
 		private readonly Func<MouseButton, bool> _isManualCloseButton;
 		private readonly Func<bool> _isManualCloseModifierDown;
+		private readonly Action? _onDragStarted;
+		private readonly Action? _onDragEnded;
 		private HwndSource? _hwndSource;
 		private bool _allowPermanentClose;
 		private bool _ensureVisiblePending;
@@ -36,7 +38,9 @@ namespace ShowCardStats
 			Action activationAction,
 			Action closeRequested,
 			Func<MouseButton, bool> isManualCloseButton,
-			Func<bool> isManualCloseModifierDown)
+			Func<bool> isManualCloseModifierDown,
+			Action? onDragStarted = null,
+			Action? onDragEnded = null)
 		{
 			_viewModel = viewModel;
 			_settings = settings;
@@ -45,6 +49,8 @@ namespace ShowCardStats
 			_closeRequested = closeRequested;
 			_isManualCloseButton = isManualCloseButton;
 			_isManualCloseModifierDown = isManualCloseModifierDown;
+			_onDragStarted = onDragStarted;
+			_onDragEnded = onDragEnded;
 			InitializeComponent();
 			DataContext = viewModel;
 			Left = useStrongestPosition ? settings.StrongestLeft : settings.Left;
@@ -209,6 +215,7 @@ namespace ShowCardStats
 		{
 			if(PositionLocked || e.ButtonState != MouseButtonState.Pressed)
 				return;
+			_onDragStarted?.Invoke();
 			try
 			{
 				DragMove();
@@ -216,6 +223,10 @@ namespace ShowCardStats
 			}
 			catch(InvalidOperationException)
 			{
+			}
+			finally
+			{
+				_onDragEnded?.Invoke();
 			}
 		}
 
