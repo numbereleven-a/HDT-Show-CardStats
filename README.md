@@ -1,5 +1,12 @@
 # ShowCardStats
 
+> [!WARNING]
+> **Hearthstone Deck Tracker (HDT) is ending plugin support on November 30, 2026.**
+>
+> Starting on that date, HDT will no longer load installed plugins or allow new plugins to be installed.
+>
+> [Read HearthSim’s official announcement](https://help.hearthsim.net/en/articles/18470784-what-s-changing-about-plugins-in-hdt)
+
 ShowCardStats displays the exact attack and health of Battlegrounds minions when Hearthstone abbreviates large values, such as `4.9K`.
 
 Hearthstone now condenses minion stats with four digits or more to keep the board readable. This prevents overlapping numbers, but the exact values are no longer visible directly on the board.
