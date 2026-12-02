@@ -1,11 +1,13 @@
 # ShowCardStats
 
-> [!WARNING]
-> **Hearthstone Deck Tracker (HDT) is ending plugin support on November 30, 2026.**
+[**Русская версия**](README.ru.md)
+
+> [!IMPORTANT]
+> **Hearthstone Deck Tracker (HDT) ended official plugin support on November 30, 2026.**
 >
-> Starting on that date, HDT will no longer load installed plugins or allow new plugins to be installed.
+> Because HDT 1.61+ no longer loads plugins on its own, this plugin now works together with **[HDT-Plugin-Loader](https://github.com/numbereleven-a/HDT-Plugin-Loader)** (portable launcher for Windows x64, no admin rights required).
 >
-> [Read HearthSim’s official announcement](https://help.hearthsim.net/en/articles/18470784-what-s-changing-about-plugins-in-hdt)
+> [Download HDT-Plugin-Loader](https://github.com/numbereleven-a/HDT-Plugin-Loader/releases/latest) · [Read HearthSim's official announcement](https://help.hearthsim.net/en/articles/18470784-what-s-changing-about-plugins-in-hdt)
 
 ShowCardStats displays the exact attack and health of Battlegrounds minions when Hearthstone abbreviates large values, such as `4.9K`.
 
@@ -96,7 +98,7 @@ Because of that, `Last 5 Warbands` is currently not supported.
 
 Open:
 
-`Options -> Tracker -> Plugins -> ShowCardStats -> Settings`
+`PLUGINS -> Show Card Stats -> Options` (or `PLUGINS -> Manage Plugins... -> ShowCardStats -> Settings`)
 
 General settings include:
 
@@ -130,26 +132,15 @@ Overlays automatically hide while another application is active or Hearthstone i
 
 Build `ShowCardStats.Tests` in Release with `HDT_PATH` pointing to the HDT runtime directory. Set `HDT_TEST_PATH` to the same directory and run the generated console EXE. The tests exercise plugin state and WPF load/unload as well as pure logic. Keep the configured activation mouse button released during the interaction test.
 
-## Installation
+## Installation (HDT 1.61+)
 
-Download the latest release from:
+Because official plugin support was removed from Hearthstone Deck Tracker on November 30, 2026, install and run this plugin together with **[HDT-Plugin-Loader](https://github.com/numbereleven-a/HDT-Plugin-Loader)**:
 
-https://github.com/numbereleven-a/HDT-Show-CardStats/releases/latest
-
-Then install it using one of the standard HDT plugin methods.
-
-### Drag and drop
-
-1. Open `Options -> Tracker -> Plugins`
-2. Drag the downloaded `.zip` or `.dll` into the plugins window
-3. Restart HDT
-4. Enable `ShowCardStats`
-
-### Manual install
-
-1. Extract the release archive into `%appdata%\HearthstoneDeckTracker\Plugins`
-2. Restart HDT
-3. Enable `ShowCardStats` in `Options -> Tracker -> Plugins`
+1. Download the latest `ShowCardStats` archive from:
+   https://github.com/numbereleven-a/HDT-Show-CardStats/releases/latest
+2. Extract `ShowCardStats.dll` into `%appdata%\HearthstoneDeckTracker\Plugins` (create the `Plugins` folder if it does not exist).
+3. Download and extract **[HDT-Plugin-Loader](https://github.com/numbereleven-a/HDT-Plugin-Loader/releases/latest)** into any convenient folder.
+4. Launch HDT via `HDT-Plugin-Loader.exe` and configure the plugin from the **`PLUGINS`** menu in HDT's top bar.
 
 If the plugin does not appear, right-click `ShowCardStats.dll`, open `Properties`, and click `Unblock`.
 
