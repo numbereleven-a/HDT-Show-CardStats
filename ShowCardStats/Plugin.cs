@@ -12,6 +12,9 @@ namespace ShowCardStats
 {
 	public sealed class Plugin : IPlugin
 	{
+		private const int VkLButton = 0x01;
+		private const int VkRButton = 0x02;
+		private const int SmSwapButton = 23;
 		private const int VkControl = 0x11;
 		private const int VkShift = 0x10;
 		private const int VkMenu = 0x12;
@@ -76,6 +79,8 @@ namespace ShowCardStats
 
 		public void OnUnload()
 		{
+			if(!_loaded)
+				return;
 			_loaded = false;
 			Helper.CardLanguageChanged -= OnCardAssetsChanged;
 			ConfigWrapper.Bindable.CardResolutionChanged -= OnCardAssetsChanged;
@@ -363,18 +368,35 @@ namespace ShowCardStats
 			}
 			InvokeOnUi(() =>
 			{
+				if(_window?.IsVisible == true || _selectedHiddenBecauseHearthstoneInactive)
+				{
+					_selectedHiddenBecauseHearthstoneInactive = false;
+					StopAutoCloseTimer();
+					_viewModel?.CancelPendingImageLoad();
+					if(_window?.IsVisible == true)
+					{
+						_window.Hide();
+						_window.SavePosition();
+					}
+					return;
+				}
+				var game = Core.Game;
+				if(game == null || game.IsInMenu || !game.IsBattlegroundsMatch)
+					return;
 				EnsureWindow();
-				if(_window!.IsVisible)
+				ApplySettingsToOverlays();
+				var hearthstoneWindow = User32.GetHearthstoneWindow();
+				if(OverlayVisibilityPolicy.CanShow(
+					hearthstoneWindow != IntPtr.Zero,
+					hearthstoneWindow != IntPtr.Zero && User32.GetHearthstoneWindowState() == WindowState.Minimized,
+					User32.IsHearthstoneInForeground()))
 				{
-					_window.Hide();
-					_window.SavePosition();
-				}
-				else
-				{
-					ApplySettingsToOverlays();
-					ShowOverlayWindow(_window);
+					ShowOverlayWindow(_window!);
 					RestartAutoCloseTimer();
+					_selectedHiddenBecauseHearthstoneInactive = false;
 				}
+				else if(hearthstoneWindow != IntPtr.Zero)
+					_selectedHiddenBecauseHearthstoneInactive = true;
 			});
 		}
 
@@ -396,10 +418,8 @@ namespace ShowCardStats
 				{
 					_window.Left = _settings.Left;
 					_window.Top = _settings.Top;
-					_window.SavePosition();
 				}
-				else
-					_settings.SaveDeferred();
+				_settings.SaveDeferred();
 			});
 		}
 
@@ -413,10 +433,8 @@ namespace ShowCardStats
 				{
 					_strongestWindow.Left = _settings.StrongestLeft;
 					_strongestWindow.Top = _settings.StrongestTop;
-					_strongestWindow.SavePosition();
 				}
-				else
-					_settings.SaveDeferred();
+				_settings.SaveDeferred();
 			});
 		}
 
@@ -491,8 +509,8 @@ namespace ShowCardStats
 				if(!_loaded)
 					return;
 				BigStatsViewModel.InvalidatePreparedImageCache();
-				_viewModel?.ReloadCardImage();
-				_strongestViewModel?.ReloadCardImage();
+				_viewModel?.ReloadCardAssets();
+				_strongestViewModel?.ReloadCardAssets();
 			}), DispatcherPriority.Background);
 		}
 
@@ -556,7 +574,7 @@ namespace ShowCardStats
 				return;
 			}
 			if(thresholdChanged && _lastStrongestStats != null && !MeetsStrongestThreshold(_lastStrongestStats))
-				HideStrongestOverlay(clearStats: true);
+				HideStrongestOverlay(clearStats: true, clearCombatMemory: false);
 
 			if(_strongestRefreshTimer == null || refreshIntervalChanged)
 				StartStrongestRefreshTimer();
@@ -715,14 +733,14 @@ namespace ShowCardStats
 				}
 				if(manual && !game.IsBattlegroundsCombatPhase && _lastStrongestStats != null)
 					return false;
-				HideStrongestOverlay(clearStats: true);
+				HideStrongestOverlay(clearStats: true, clearCombatMemory: !game.IsBattlegroundsCombatPhase);
 				return false;
 			}
 			if(game.IsBattlegroundsCombatPhase)
 				stats = RememberCombatBest(stats);
 			if(!MeetsStrongestThreshold(stats))
 			{
-				HideStrongestOverlay(clearStats: true);
+				HideStrongestOverlay(clearStats: true, clearCombatMemory: false);
 				return false;
 			}
 
@@ -806,7 +824,6 @@ namespace ShowCardStats
 
 		private void HideStrongestByUser()
 		{
-			BeginOverlayShortcutInteraction();
 			InvokeOnUi(() =>
 			{
 				_strongestHiddenBecauseHearthstoneInactive = false;
@@ -817,13 +834,14 @@ namespace ShowCardStats
 			});
 		}
 
-		private void HideStrongestOverlay(bool clearStats)
+		private void HideStrongestOverlay(bool clearStats, bool clearCombatMemory = true)
 		{
 			if(clearStats)
 			{
 				_strongestHasStats = false;
 				_lastStrongestStats = null;
-				_combatBestStats = null;
+				if(clearCombatMemory)
+					_combatBestStats = null;
 			}
 			_strongestHiddenBecauseHearthstoneInactive = false;
 			InvokeOnUi(() =>
@@ -899,8 +917,8 @@ namespace ShowCardStats
 			{
 				StopAutoCloseTimer();
 				StopStrongestInitialRefreshTimer();
-				_viewModel?.CancelPendingImageLoad();
-				_strongestViewModel?.CancelPendingImageLoad();
+				_viewModel?.Clear();
+				_strongestViewModel?.Clear();
 				if(_window?.IsVisible == true)
 				{
 					_window.Hide();
@@ -1005,11 +1023,11 @@ namespace ShowCardStats
 
 		private static bool IsWindowBeingInteractedWith(Window? window)
 		{
-			if(window == null || !window.IsVisible)
+			if(window == null)
 				return false;
 			try
 			{
-				return window.IsMouseOver || window.IsKeyboardFocusWithin;
+				return window.IsVisible && (window.IsMouseOver || window.IsKeyboardFocusWithin);
 			}
 			catch(InvalidOperationException)
 			{
@@ -1031,6 +1049,9 @@ namespace ShowCardStats
 		[DllImport("user32.dll")]
 		private static extern short GetAsyncKeyState(int virtualKey);
 
+		[DllImport("user32.dll")]
+		private static extern int GetSystemMetrics(int nIndex);
+
 		private int GetActivationVirtualKey()
 		{
 			return _settings.ActivationMouseButton switch
@@ -1038,7 +1059,7 @@ namespace ShowCardStats
 				"Middle" => 0x04,
 				"XButton1" => 0x05,
 				"XButton2" => 0x06,
-				_ => 0x02,
+				_ => GetSystemMetrics(SmSwapButton) != 0 ? VkLButton : VkRButton,
 			};
 		}
 

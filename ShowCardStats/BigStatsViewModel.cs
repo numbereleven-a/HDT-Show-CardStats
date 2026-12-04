@@ -56,6 +56,7 @@ namespace ShowCardStats
 		private long _currentHealth;
 		private bool _hasCurrentStats;
 		private Hearthstone_Deck_Tracker.Hearthstone.Card? _currentCard;
+		private string? _currentCardId;
 		private bool _currentCardIsPremium;
 		private Hearthstone_Deck_Tracker.Hearthstone.Card? _imageRequestCard;
 
@@ -213,13 +214,14 @@ namespace ShowCardStats
 		{
 			if(IsDisposed)
 				return;
-			CardName = stats.Card?.LocalizedName ?? stats.Card?.Name ?? stats.CardId ?? "Unknown";
+			_currentCard = stats.Card;
+			_currentCardId = stats.CardId;
+			_currentCardIsPremium = stats.IsPremium;
+			CardName = FormatCardName(stats.Card, stats.CardId);
 			_currentAttack = stats.Attack;
 			_currentHealth = stats.Health;
 			_hasCurrentStats = true;
 			_numberSeparator = PluginSettings.CanonicalizeNumberSeparator(numberSeparator);
-			_currentCard = stats.Card;
-			_currentCardIsPremium = stats.IsPremium;
 			var visibilityChanged = ShowCardImage != showCardImage;
 			ShowCardImage = showCardImage;
 			if(!visibilityChanged)
@@ -230,6 +232,33 @@ namespace ShowCardStats
 					ClearCardImage();
 			}
 			UpdateFormattedStats();
+		}
+
+		public void Clear()
+		{
+			if(IsDisposed)
+				return;
+			ClearCardImage();
+			_currentCard = null;
+			_currentCardId = null;
+			_currentCardIsPremium = false;
+			_hasCurrentStats = false;
+			_currentAttack = 0;
+			_currentHealth = 0;
+			CardName = "Unknown";
+			Attack = "Unknown";
+			Health = "Unknown";
+		}
+
+		private static string FormatCardName(Hearthstone_Deck_Tracker.Hearthstone.Card? card, string? cardId)
+		{
+			if(!string.IsNullOrEmpty(card?.LocalizedName))
+				return card!.LocalizedName!;
+			if(!string.IsNullOrEmpty(card?.Name))
+				return card!.Name!;
+			if(!string.IsNullOrEmpty(cardId))
+				return cardId!;
+			return "Unknown";
 		}
 
 		private void UpdateFormattedStats()
@@ -291,15 +320,28 @@ namespace ShowCardStats
 		{
 			if(IsDisposed)
 				return;
-			var (requestId, cancellationToken) = BeginImageRequest();
 			if(card == null)
 			{
-				_imageRequestCard = null;
-				CardImage = null;
+				ClearCardImage();
 				return;
 			}
+			var (requestId, cancellationToken) = BeginImageRequest();
 			var imageCard = CreateBattlegroundsImageCard(card, isPremium);
 			_imageRequestCard = imageCard;
+
+			var fullImage = AssetDownloaders.cardImageDownloader?.TryGetAssetData(imageCard);
+			if(fullImage != null)
+			{
+				var cacheKey = GetPreparedImageCacheKey(imageCard, fullCard: true);
+				if(TryGetPreparedImage(cacheKey, fullImage, out var preparedFullImage))
+					CardImage = preparedFullImage;
+				else
+				{
+					CardImage = null;
+					_ = ObserveAsync(PrepareFullCardImageAsync(imageCard, fullImage, requestId));
+				}
+				return;
+			}
 
 			var portrait = AssetDownloaders.cardPortraitDownloader?.TryGetAssetData(imageCard);
 			if(portrait != null)
@@ -318,20 +360,6 @@ namespace ShowCardStats
 				return;
 			}
 
-			var fullImage = AssetDownloaders.cardImageDownloader?.TryGetAssetData(imageCard);
-			if(fullImage != null)
-			{
-				var cacheKey = GetPreparedImageCacheKey(imageCard, fullCard: true);
-				if(TryGetPreparedImage(cacheKey, fullImage, out var preparedFullImage))
-					CardImage = preparedFullImage;
-				else
-				{
-					CardImage = null;
-					_ = ObserveAsync(PrepareFullCardImageAsync(imageCard, fullImage, requestId));
-				}
-				return;
-			}
-
 			var placeholderAsset = AssetDownloaders.cardPortraitDownloader?.PlaceholderAsset;
 			if(TryGetPreparedImage(PlaceholderCacheKey, placeholderAsset, out var placeholder))
 			{
@@ -345,9 +373,13 @@ namespace ShowCardStats
 			}
 		}
 
-		public void ReloadCardImage()
+		public void ReloadCardAssets()
 		{
-			if(!IsDisposed && ShowCardImage)
+			if(IsDisposed)
+				return;
+			if(_hasCurrentStats)
+				CardName = FormatCardName(_currentCard, _currentCardId);
+			if(ShowCardImage && _currentCard != null)
 				SetCardImage(_currentCard, _currentCardIsPremium);
 		}
 
@@ -482,6 +514,9 @@ namespace ShowCardStats
 				await PrepareAndSetFullCardImageAsync(card, cachedImage, requestId);
 				return;
 			}
+
+			if(!IsDisposed && requestId == _imageRequestId)
+				_imageRequestCard = null;
 		}
 
 		private static async Task<bool> DelayAsync(TimeSpan delay, CancellationToken cancellationToken)
@@ -621,6 +656,7 @@ namespace ShowCardStats
 				return;
 			CancelPendingImageLoad();
 			_currentCard = null;
+			_currentCardId = null;
 			_currentCardIsPremium = false;
 			CardImage = null;
 		}

@@ -28,7 +28,15 @@ namespace ShowCardStats.Tests
 			try
 			{
 				var failures = 0;
-				foreach(var test in new Action[] { StandaloneInteraction, CombatBoundary, LifecycleSmoke, ImageRequestCancellation })
+				foreach(var test in new Action[]
+				{
+					StandaloneInteraction,
+					CombatBoundary,
+					ToggleOverlayHidesInactiveState,
+					DisabledUnloadDoesNotOverwriteSettings,
+					LifecycleSmoke,
+					ImageRequestCancellation,
+				})
 				{
 					try { test(); Console.WriteLine("PASS " + test.Method.Name); }
 					catch(Exception ex) { failures++; Console.WriteLine("FAIL " + test.Method.Name + ": " + ex.GetBaseException().Message); }
@@ -44,6 +52,20 @@ namespace ShowCardStats.Tests
 		private static void Set(object plugin, string name, object? value) => plugin.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(plugin, value);
 		private static object? Call(object plugin, string name, params object[] args) => plugin.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(plugin, args);
 		private static void Require(bool condition, string message) { if(!condition) throw new InvalidOperationException(message); }
+
+		private static void WithIsolatedSettingsDirectory(Action<string> action)
+		{
+			var tempDir = Path.Combine(Path.GetTempPath(), "ShowCardStats.Tests." + Guid.NewGuid().ToString("N"));
+			Directory.CreateDirectory(tempDir);
+			var overrideProperty = typeof(PluginSettings).GetProperty("SettingsDirectoryOverride", BindingFlags.Static | BindingFlags.NonPublic)!;
+			overrideProperty.SetValue(null, tempDir);
+			try { action(tempDir); }
+			finally
+			{
+				overrideProperty.SetValue(null, null);
+				try { Directory.Delete(tempDir, recursive: true); } catch { }
+			}
+		}
 
 		private static void StandaloneInteraction()
 		{
@@ -83,24 +105,56 @@ namespace ShowCardStats.Tests
 		private static object Stats(string id, long attack) => Activator.CreateInstance(
 			typeof(StatsFormatter).Assembly.GetType("ShowCardStats.ResolvedStats", true)!, new object?[] { id, null, attack, 100L, false })!;
 
+		private static void ToggleOverlayHidesInactiveState()
+		{
+			var plugin = NewPlugin();
+			Set(plugin, "_uiDispatcher", Dispatcher.CurrentDispatcher);
+			Set(plugin, "_selectedHiddenBecauseHearthstoneInactive", true);
+			Call(plugin, "ToggleOverlay");
+			Require(!(bool)Get(plugin, "_selectedHiddenBecauseHearthstoneInactive")!, "ToggleOverlay did not clear inactive hide state");
+		}
+
+		private static void DisabledUnloadDoesNotOverwriteSettings()
+		{
+			WithIsolatedSettingsDirectory(_ =>
+			{
+				var saved = new PluginSettings { Left = 555, Top = 333, StrongestOverlayEnabled = true };
+				saved.Save();
+				saved.Left = 666;
+				saved.Save();
+				var path = PluginSettings.GetSettingsPath();
+				Require(File.Exists(path + ".bak"), "Repeated save did not preserve backup file");
+
+				var plugin = NewPlugin();
+				plugin.GetType().GetMethod("OnUnload")!.Invoke(plugin, null);
+				var reloaded = PluginSettings.Load();
+				Require(reloaded.Left == 666 && reloaded.StrongestOverlayEnabled, "Unloading a disabled plugin overwrote saved settings");
+			});
+		}
+
 		private static void LifecycleSmoke()
 		{
-			// Real WPF dispatcher and HDT dependencies, without launching the game.
-			Activator.CreateInstance(Type.GetType("System.Windows.Application, PresentationFramework, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35", true)!);
-			var plugin = NewPlugin();
-			for(var cycle = 0; cycle < 2; cycle++)
+			WithIsolatedSettingsDirectory(_ =>
 			{
-				plugin.GetType().GetMethod("OnLoad")!.Invoke(plugin, null);
-				try
+				// Real WPF dispatcher and HDT dependencies, without launching the game.
+				var appType = Type.GetType("System.Windows.Application, PresentationFramework, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35", true)!;
+				if(appType.GetProperty("Current")!.GetValue(null) == null)
+					Activator.CreateInstance(appType);
+				var plugin = NewPlugin();
+				for(var cycle = 0; cycle < 2; cycle++)
 				{
-					Require((bool)Get(plugin, "_loaded")!, "Plugin did not load");
-					Call(plugin, "OnUpdateCore");
+					plugin.GetType().GetMethod("OnLoad")!.Invoke(plugin, null);
+					try
+					{
+						Require((bool)Get(plugin, "_loaded")!, "Plugin did not load");
+						Call(plugin, "OnUpdateCore");
+					}
+					finally { plugin.GetType().GetMethod("OnUnload")!.Invoke(plugin, null); }
+					Require(!(bool)Get(plugin, "_loaded")!, "Plugin did not unload");
+					foreach(var timer in new[] { "_activationTimer", "_autoCloseTimer", "_strongestRefreshTimer", "_strongestInitialRefreshTimer" })
+						Require(Get(plugin, timer) == null, "Timer survived unload: " + timer);
 				}
-				finally { plugin.GetType().GetMethod("OnUnload")!.Invoke(plugin, null); }
-				Require(!(bool)Get(plugin, "_loaded")!, "Plugin did not unload");
-				foreach(var timer in new[] { "_activationTimer", "_autoCloseTimer", "_strongestRefreshTimer", "_strongestInitialRefreshTimer" })
-					Require(Get(plugin, timer) == null, "Timer survived unload: " + timer);
-			}
+			});
 		}
 
 		private static void CombatBoundary()
@@ -120,6 +174,19 @@ namespace ShowCardStats.Tests
 			var buffed = Stats("B", 200);
 			Require(ReferenceEquals(buffed, Call(plugin, "RememberCombatBest", buffed)), "Combat buff was not remembered");
 			Require(ReferenceEquals(buffed, Call(plugin, "RememberCombatBest", Stats("C", 50))), "Observed combat maximum was lost after death");
+			Set(plugin, "_lastStrongestStats", buffed);
+			Set(plugin, "_uiDispatcher", Dispatcher.CurrentDispatcher);
+			Set(plugin, "_appliedStrongestOverlayEnabled", true);
+			Set(plugin, "_appliedStrongestMetric", PluginSettings.StrongestMetricAttack);
+			settings.StrongestMinimumEnabled = true;
+			settings.StrongestMinimumValue = 500;
+			Call(plugin, "ApplyStrongestRefreshSettings", false);
+			Require(Get(plugin, "_lastStrongestStats") == null, "Raising threshold did not hide current MVP stats");
+			Require(ReferenceEquals(buffed, Get(plugin, "_combatBestStats")), "Raising threshold discarded remembered combat maximum");
+			settings.StrongestMinimumEnabled = false;
+			settings.StrongestMinimumValue = 0;
+			Call(plugin, "StopStrongestRefreshTimer");
+			Call(plugin, "StopStrongestInitialRefreshTimer");
 			Call(plugin, "UpdateStrongestPhaseState", true);
 			Require(ReferenceEquals(buffed, Get(plugin, "_combatBestStats")), "Repeated combat observation reset the maximum");
 			settings.StrongestMetric = PluginSettings.StrongestMetricHealth;

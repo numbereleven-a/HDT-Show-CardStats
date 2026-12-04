@@ -12,6 +12,7 @@ namespace ShowCardStats
 		private const int DeferredSaveDelayMilliseconds = 750;
 		public const long MaximumDisplayedStat = 2147483647L;
 		private static readonly object SaveSync = new object();
+		internal static string? SettingsDirectoryOverride { get; set; }
 		private readonly object _deferredSaveSync = new object();
 		private Timer? _deferredSaveTimer;
 		private PluginSettings? _pendingSaveSnapshot;
@@ -241,12 +242,11 @@ namespace ShowCardStats
 
 		public void SaveDeferred()
 		{
-			var snapshot = CreateSnapshot();
 			lock(_deferredSaveSync)
 			{
 				if(_deferredSavesStopped)
 					return;
-				_pendingSaveSnapshot = snapshot;
+				_pendingSaveSnapshot = CreateSnapshot();
 				if(_deferredSaveTimer == null)
 					_deferredSaveTimer = new Timer(DeferredSaveTimerOnTick, null, DeferredSaveDelayMilliseconds, Timeout.Infinite);
 				else
@@ -260,8 +260,10 @@ namespace ShowCardStats
 			{
 				_deferredSavesStopped = true;
 				_deferredSaveTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+				var snapshot = _pendingSaveSnapshot;
 				_pendingSaveSnapshot = null;
-				CreateSnapshot().SaveCore();
+				if(snapshot != null)
+					CreateSnapshot().SaveCore();
 				_deferredSaveTimer?.Dispose();
 				_deferredSaveTimer = null;
 			}
@@ -340,8 +342,6 @@ namespace ShowCardStats
 					if(File.Exists(path))
 					{
 						var backupPath = path + ".bak";
-						if(File.Exists(backupPath))
-							File.Delete(backupPath);
 						File.Replace(tempPath, path, backupPath, ignoreMetadataErrors: true);
 					}
 					else
@@ -372,18 +372,22 @@ namespace ShowCardStats
 
 		public static string GetSettingsPath()
 		{
-			var root = Config.Instance.ConfigDir;
-			if(string.IsNullOrEmpty(root))
-				root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HearthstoneDeckTracker") + "\\";
-			return Path.Combine(root, "ShowCardStats", "settings.xml");
+			return Path.Combine(GetSettingsRootDirectory(), "ShowCardStats", "settings.xml");
 		}
 
 		private static string GetLegacySettingsPath()
 		{
+			return Path.Combine(GetSettingsRootDirectory(), "HDT_ShowMaxStats", "settings.xml");
+		}
+
+		private static string GetSettingsRootDirectory()
+		{
+			if(!string.IsNullOrEmpty(SettingsDirectoryOverride))
+				return SettingsDirectoryOverride!;
 			var root = Config.Instance.ConfigDir;
 			if(string.IsNullOrEmpty(root))
 				root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HearthstoneDeckTracker") + "\\";
-			return Path.Combine(root, "HDT_ShowMaxStats", "settings.xml");
+			return root;
 		}
 
 		private void Migrate()

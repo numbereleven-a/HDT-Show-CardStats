@@ -12,7 +12,6 @@ namespace ShowCardStats.Tests
 		[STAThread]
 		private static int Main()
 		{
-			ReviewRegressionTests.Run();
 			AssertEqual(0L, StatsFormatter.Clamp(-1), "negative values clamp to zero");
 			AssertEqual(0L, StatsFormatter.Clamp(0), "zero remains zero");
 			AssertEqual(2147483647L, StatsFormatter.Clamp(2147483647L), "max remains max");
@@ -137,6 +136,8 @@ namespace ShowCardStats.Tests
 			}
 			AssertEqual(false, StrongestThresholdPolicy.IsExceeded(100, 50, PluginSettings.StrongestMetricAttack, 100), "attack must strictly exceed threshold");
 			AssertEqual(true, StrongestThresholdPolicy.IsExceeded(101, 50, PluginSettings.StrongestMetricAttack, 100), "attack above threshold passes");
+			AssertEqual(true, StrongestThresholdPolicy.IsExceeded(101, 50, "attack", 100), "lowercase attack metric is canonicalized");
+			AssertEqual(false, StrongestThresholdPolicy.IsExceeded(101, 50, "HEALTH", 100), "uppercase health metric is canonicalized");
 			AssertEqual(true, StrongestThresholdPolicy.IsExceeded(10, 101, PluginSettings.StrongestMetricHealth, 100), "health above threshold passes");
 			AssertEqual(true, StrongestThresholdPolicy.IsExceeded(60, 41, PluginSettings.StrongestMetricCombined, 100), "combined score above threshold passes");
 			AssertEqual(false, StrongestThresholdPolicy.IsExceeded(60, 40, PluginSettings.StrongestMetricCombined, 100), "combined score equal to threshold is hidden");
@@ -222,6 +223,7 @@ namespace ShowCardStats.Tests
 			AssertEqual(true, resetSettings.StrongestBackgroundBehindDetailsOnly, "reset restores MVP details-only background");
 			AssertEqual(120d, resetSettings.Left, "reset restores selected overlay position");
 			AssertEqual(360d, resetSettings.StrongestLeft, "reset restores MVP overlay position");
+			ReviewRegressionTests.Run();
 			Console.WriteLine("All plugin logic tests passed.");
 			return 0;
 		}

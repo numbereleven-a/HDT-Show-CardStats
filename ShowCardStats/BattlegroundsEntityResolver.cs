@@ -94,7 +94,7 @@ namespace ShowCardStats
 				var index = 0;
 				foreach(var ellipse in targets)
 				{
-					if(index < board.Count && ellipse != null && api.Contains(overlay, ellipse, cursor))
+					if(index < board.Count && ellipse != null && ellipse.IsVisible && api.Contains(overlay, ellipse, cursor))
 						return TryCreateStats(board[index], out stats);
 					index++;
 				}
@@ -113,9 +113,10 @@ namespace ShowCardStats
 			if(!entity.IsMinion)
 				return false;
 
-			var card = Database.GetCardFromId(entity.CardId);
+			var cardId = !string.IsNullOrEmpty(entity.Info?.LatestCardId) ? entity.Info!.LatestCardId : entity.CardId;
+			var card = Database.GetCardFromId(cardId);
 			stats = new ResolvedStats(
-				entity.CardId,
+				cardId,
 				card,
 				entity.Attack,
 				entity.Health,

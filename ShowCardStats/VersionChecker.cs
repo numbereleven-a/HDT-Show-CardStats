@@ -31,7 +31,7 @@ namespace ShowCardStats
 		public async Task<VersionCheckResult> CheckAsync(Version installedVersion, CancellationToken cancellationToken)
 		{
 			using(var request = new HttpRequestMessage(HttpMethod.Get, LatestReleaseApiUri))
-			using(var response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false))
+			using(var response = await Client.SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false))
 			{
 				response.EnsureSuccessStatusCode();
 				using(var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
@@ -53,7 +53,8 @@ namespace ShowCardStats
 			{
 				Timeout = TimeSpan.FromSeconds(15),
 			};
-			client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ShowCardStats", "1.0"));
+			var version = PluginVersion.FromAssemblyVersion(typeof(VersionChecker).Assembly.GetName().Version).ToString();
+			client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ShowCardStats", version));
 			client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
 			client.DefaultRequestHeaders.TryAddWithoutValidation("X-GitHub-Api-Version", "2022-11-28");
 			return client;

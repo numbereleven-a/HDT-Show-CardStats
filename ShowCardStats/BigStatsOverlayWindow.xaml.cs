@@ -63,7 +63,7 @@ namespace ShowCardStats
 		{
 			base.OnSourceInitialized(e);
 			var handle = new WindowInteropHelper(this).Handle;
-			User32.SetWindowExStyle(handle, User32.WsExNoActivate);
+			User32.SetWindowExStyle(handle, User32.WsExNoActivate | User32.WsExToolWindow);
 			_hwndSource = HwndSource.FromHwnd(handle);
 			_hwndSource?.AddHook(WindowProc);
 		}
@@ -82,14 +82,23 @@ namespace ShowCardStats
 		{
 			if(double.IsNaN(Left) || double.IsNaN(Top))
 				return;
+			const double epsilon = 0.001;
 			if(_useStrongestPosition)
 			{
+				if(Math.Abs(_settings.StrongestLeft - Left) < epsilon
+				   && Math.Abs(_settings.StrongestTop - Top) < epsilon
+				   && Math.Abs(_settings.StrongestOpacity - Opacity) < epsilon)
+					return;
 				_settings.StrongestLeft = Left;
 				_settings.StrongestTop = Top;
 				_settings.StrongestOpacity = Opacity;
 			}
 			else
 			{
+				if(Math.Abs(_settings.Left - Left) < epsilon
+				   && Math.Abs(_settings.Top - Top) < epsilon
+				   && Math.Abs(_settings.Opacity - Opacity) < epsilon)
+					return;
 				_settings.Left = Left;
 				_settings.Top = Top;
 				_settings.Opacity = Opacity;

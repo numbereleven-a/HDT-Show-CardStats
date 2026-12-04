@@ -27,12 +27,14 @@ namespace ShowCardStats
 				return false;
 
 			var entity = board[index];
-			var card = Database.GetCardFromId(entity.CardId);
+			var selected = candidates[index];
+			var cardId = !string.IsNullOrEmpty(entity.Info?.LatestCardId) ? entity.Info!.LatestCardId : entity.CardId;
+			var card = Database.GetCardFromId(cardId);
 			stats = new ResolvedStats(
-				entity.CardId,
+				cardId,
 				card,
-				entity.Attack,
-				entity.Health,
+				selected.Attack,
+				selected.Health,
 				entity.HasTag(GameTag.PREMIUM));
 			return true;
 		}
