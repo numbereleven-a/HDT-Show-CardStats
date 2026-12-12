@@ -579,6 +579,13 @@ namespace ShowCardStats
 			if(_strongestRefreshTimer == null || refreshIntervalChanged)
 				StartStrongestRefreshTimer();
 			var game = Core.Game;
+			if(metricChanged && !forceRefresh && !_settings.StrongestUpdateDuringCombat && game?.IsBattlegroundsCombatPhase == true)
+			{
+				// Changing the metric is a one-off user request even when automatic combat updates are off.
+				HideStrongestOverlay(clearStats: true);
+				SafeTryRefreshStrongest(manual: true);
+				return;
+			}
 			var canRefreshAfterCombatSettingChange = combatSettingChanged
 			                                         && _settings.StrongestUpdateDuringCombat
 			                                         && game?.IsBattlegroundsCombatPhase == true;
@@ -722,7 +729,8 @@ namespace ShowCardStats
 				   game.IsBattlegroundsCombatPhase,
 				   _settings.StrongestUpdateDuringCombat))
 				return false;
-			if(!_strongestResolver.TryResolve(_settings.StrongestMetric, out var stats) || stats == null)
+			var boardRead = _strongestResolver.TryReadBoardMvp(_settings.StrongestMetric, out var stats);
+			if(stats == null)
 			{
 				if(game.IsBattlegroundsCombatPhase
 				   && _combatBestStats != null
@@ -731,7 +739,7 @@ namespace ShowCardStats
 					ShowStrongestStats(_combatBestStats);
 					return true;
 				}
-				if(manual && !game.IsBattlegroundsCombatPhase && _lastStrongestStats != null)
+				if(!boardRead && manual && !game.IsBattlegroundsCombatPhase && _lastStrongestStats != null)
 					return false;
 				HideStrongestOverlay(clearStats: true, clearCombatMemory: !game.IsBattlegroundsCombatPhase);
 				return false;
@@ -846,6 +854,8 @@ namespace ShowCardStats
 			_strongestHiddenBecauseHearthstoneInactive = false;
 			InvokeOnUi(() =>
 			{
+				if(clearStats)
+					_strongestViewModel?.Clear();
 				if(_strongestWindow?.IsVisible != true)
 					return;
 				_strongestWindow.Hide();

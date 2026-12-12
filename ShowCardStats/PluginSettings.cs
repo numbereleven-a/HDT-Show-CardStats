@@ -17,6 +17,7 @@ namespace ShowCardStats
 		private Timer? _deferredSaveTimer;
 		private PluginSettings? _pendingSaveSnapshot;
 		private bool _deferredSavesStopped;
+		private bool _loadedFromBackup;
 		public const string SeparatorNone = "None";
 		public const string SeparatorDot = "Dot";
 		public const string SeparatorComma = "Comma";
@@ -197,6 +198,7 @@ namespace ShowCardStats
 				return settings;
 			if(TryLoad(currentPath + ".bak", out settings))
 			{
+				settings._loadedFromBackup = true;
 				Diagnostics.Warn("Loaded settings from backup after the primary settings file could not be read.");
 				return settings;
 			}
@@ -236,7 +238,7 @@ namespace ShowCardStats
 			{
 				_deferredSaveTimer?.Change(Timeout.Infinite, Timeout.Infinite);
 				_pendingSaveSnapshot = null;
-				CreateSnapshot().SaveCore();
+				SaveSnapshot(CreateSnapshot());
 			}
 		}
 
@@ -263,7 +265,7 @@ namespace ShowCardStats
 				var snapshot = _pendingSaveSnapshot;
 				_pendingSaveSnapshot = null;
 				if(snapshot != null)
-					CreateSnapshot().SaveCore();
+					SaveSnapshot(CreateSnapshot());
 				_deferredSaveTimer?.Dispose();
 				_deferredSaveTimer = null;
 			}
@@ -277,7 +279,8 @@ namespace ShowCardStats
 					return;
 				var snapshot = _pendingSaveSnapshot;
 				_pendingSaveSnapshot = null;
-				snapshot?.SaveCore();
+				if(snapshot != null)
+					SaveSnapshot(snapshot);
 			}
 		}
 
@@ -319,7 +322,7 @@ namespace ShowCardStats
 			};
 		}
 
-		private void SaveCore()
+		private void SaveSnapshot(PluginSettings snapshot)
 		{
 			var path = GetSettingsPath();
 			string? tempPath = null;
@@ -330,22 +333,22 @@ namespace ShowCardStats
 					Directory.CreateDirectory(dir);
 				lock(SaveSync)
 				{
-					Normalize();
-					SettingsVersion = CurrentSettingsVersion;
 					tempPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
 					using(var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
 					{
-						new XmlSerializer(typeof(PluginSettings)).Serialize(stream, this);
+						new XmlSerializer(typeof(PluginSettings)).Serialize(stream, snapshot);
 						stream.Flush(flushToDisk: true);
 					}
 
 					if(File.Exists(path))
 					{
-						var backupPath = path + ".bak";
+						// Never rotate an unreadable primary over the backup we just recovered.
+						var backupPath = _loadedFromBackup ? null : path + ".bak";
 						File.Replace(tempPath, path, backupPath, ignoreMetadataErrors: true);
 					}
 					else
 						File.Move(tempPath, path);
+					_loadedFromBackup = false;
 					tempPath = null;
 				}
 			}

@@ -7,7 +7,8 @@ namespace ShowCardStats
 {
 	internal sealed class StrongestMinionResolver
 	{
-		public bool TryResolve(string metric, out ResolvedStats? stats)
+		// A successful read with no minions returns null. A failed read is inconclusive.
+		public bool TryReadBoardMvp(string metric, out ResolvedStats? stats)
 		{
 			stats = null;
 			var game = Core.Game;
@@ -17,7 +18,7 @@ namespace ShowCardStats
 			if(!BoardEntitySnapshot.TryCreate(game.Player, entity => entity.IsMinion, out var board))
 				return false;
 			if(board.Count == 0)
-				return false;
+				return true;
 
 			var candidates = board
 				.Select(x => new MinionStatsCandidate(x.Attack, x.Health))

@@ -129,6 +129,16 @@ namespace ShowCardStats.Tests
 				plugin.GetType().GetMethod("OnUnload")!.Invoke(plugin, null);
 				var reloaded = PluginSettings.Load();
 				Require(reloaded.Left == 666 && reloaded.StrongestOverlayEnabled, "Unloading a disabled plugin overwrote saved settings");
+
+				File.WriteAllText(path, "<broken>");
+				var recovered = PluginSettings.Load();
+				Require(recovered.Left == 555, "Backup recovery failed");
+				recovered.Left = 777;
+				recovered.SaveDeferred();
+				recovered.FlushAndStopDeferredSaves();
+				Require(PluginSettings.Load().Left == 777, "Recovered settings were not saved");
+				File.WriteAllText(path, "<broken>");
+				Require(PluginSettings.Load().Left == 555, "Invalid primary overwrote the usable backup");
 			});
 		}
 

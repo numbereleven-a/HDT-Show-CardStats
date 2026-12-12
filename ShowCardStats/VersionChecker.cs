@@ -22,7 +22,7 @@ namespace ShowCardStats
 
 	internal sealed class VersionChecker
 	{
-		private const string Repository = "numbereleven-a/HDT-Show-CardStats";
+		internal const string Repository = "numbereleven-a/HDT-Show-CardStats";
 		private static readonly Uri LatestReleaseApiUri = new Uri("https://api.github.com/repos/" + Repository + "/releases/latest");
 		private static readonly HttpClient Client = CreateClient();
 

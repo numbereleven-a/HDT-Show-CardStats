@@ -5,6 +5,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Media.Imaging;
 
 namespace ShowCardStats
 {
@@ -65,6 +66,7 @@ namespace ShowCardStats
 			_resetStrongestPosition = resetStrongestPosition;
 			_resetAllPositions = resetAllPositions;
 			InitializeComponent();
+			CoffeeIcon.Source = new CroppedBitmap(LoadImage("Coffee.png"), new Int32Rect(20, 13, 28, 26));
 			ActivationMouseButtonComboBox.ItemsSource = new[] { "Right", "Middle", "XButton1", "XButton2" };
 			ActivationModifierKeyComboBox.ItemsSource = new[] { "None", "Ctrl", "Shift", "Alt" };
 			_separatorChoices = new[]
@@ -149,17 +151,33 @@ namespace ShowCardStats
 
 		private static void OpenLatestRelease_OnClick(object sender, RoutedEventArgs e)
 		{
+			OpenPage(VersionChecker.LatestReleasePageUri.AbsoluteUri);
+		}
+
+		internal static BitmapFrame LoadImage(string resource)
+		{
+			using var stream = typeof(SettingsWindow).Assembly.GetManifestResourceStream(resource);
+			return BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+		}
+
+		private void DonateButton_OnClick(object sender, RoutedEventArgs e)
+		{
+			new AboutWindow(this, _installedVersion).ShowDialog();
+		}
+
+		internal static void OpenPage(string url)
+		{
 			try
 			{
 				Process.Start(new ProcessStartInfo
 				{
-					FileName = VersionChecker.LatestReleasePageUri.AbsoluteUri,
+					FileName = url,
 					UseShellExecute = true,
 				});
 			}
 			catch(Exception ex)
 			{
-				Diagnostics.Warn("Could not open the latest release page: " + ex.GetType().Name + ": " + ex.Message);
+				Diagnostics.Warn("Could not open page: " + ex.GetType().Name + ": " + ex.Message);
 			}
 		}
 
